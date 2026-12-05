@@ -14,7 +14,7 @@ Work tracking (tasks, backlog, incidents) is managed via GitHub Issues + Project
 | `rfcs/RFC-NNN-{slug}.md` | Formal proposals. |
 | `risks.md` | Risks with mandatory auto-flip trigger. |
 | `config.yml` | Tracking provider config + ID series. |
-| OmniBrain (OB) | Autonomous Decision Log — canonical store since 2026-12-05. Captures via `/adl-ops`. `ADL/` is retired: the corpus was imported (elifarley/llm-prompting#651) and deleted after verified parity (elifarley/llm-prompting#672); a NEW dated file under a recreated `ADL/` is a post-cutover anomaly. |
+| OmniBrain (OB) | Autonomous Decision Log — the canonical store. Captures via `/adl-ops`. `ADL/` is retired: the corpus was imported to OB and deleted after verified parity; a NEW dated file under a recreated `ADL/` is a post-cutover anomaly. |
 
 ## Inviolable rules
 
@@ -34,8 +34,8 @@ Don't delete old content. It's history.
 
 > **Superseded (scope):** this retention rule covers governance documents
 > (DECs, RFCs, plans). The ADL dated-file corpus is the exception: it was
-> migrated to OmniBrain and deleted in the elifarley/llm-prompting#672 sweep
-> (2026-12-05) after a fresh import-parity proof. Do not recreate `ADL/`.
+> migrated to OmniBrain and deleted after a verified import-parity proof.
+> Do not recreate `ADL/`.
 
 ### 3. Auto-flip trigger in risks
 
