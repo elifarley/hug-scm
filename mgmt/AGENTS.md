@@ -1,7 +1,9 @@
 # mgmt/ — project governance
 
 This directory is the **single source of truth** for project governance.
-Decisions, risks, RFCs, and agent decision logs live here.
+Decisions, risks, and RFCs live here. Autonomous Decision Logs live in
+OmniBrain (OB) — captures go through `/adl-ops`; this directory no longer
+holds them.
 Work tracking (tasks, backlog, incidents) is managed via GitHub Issues + Projects.
 
 ## Map
@@ -12,7 +14,7 @@ Work tracking (tasks, backlog, incidents) is managed via GitHub Issues + Project
 | `rfcs/RFC-NNN-{slug}.md` | Formal proposals. |
 | `risks.md` | Risks with mandatory auto-flip trigger. |
 | `config.yml` | Tracking provider config + ID series. |
-| `ADL/YYYY-MM-DD.adl.md` | Autonomous Decision Log. Daily append. → see `/adl-ops` |
+| OmniBrain (OB) | Autonomous Decision Log — the canonical store. Captures via `/adl-ops`. `ADL/` is retired: the corpus was imported to OB and deleted after verified parity; a NEW dated file under a recreated `ADL/` is a post-cutover anomaly. |
 
 ## Inviolable rules
 
@@ -29,6 +31,11 @@ Obsolete plan, RFC, or DEC gets a header **at the top**:
 ```
 
 Don't delete old content. It's history.
+
+> **Superseded (scope):** this retention rule covers governance documents
+> (DECs, RFCs, plans). The ADL dated-file corpus is the exception: it was
+> migrated to OmniBrain and deleted after a verified import-parity proof.
+> Do not recreate `ADL/`.
 
 ### 3. Auto-flip trigger in risks
 
@@ -49,7 +56,7 @@ Work tracking goes through `python -m tracking`. Never construct raw `gh` comman
 | Cross-module decision, possibly reversible | DEC-NNN in `decisions.md` |
 | Long proposal (>1 page) needing formal review | RFC-NNN in `rfcs/` |
 | Identified risk | Row in `risks.md` |
-| Non-obvious implementation choice made by agent | Entry in `ADL/` (via `/adl-ops`) |
+| Non-obvious implementation choice made by agent | OmniBrain thought (via `/adl-ops`) — `ADL/` is retired, see the map above |
 | Task, bug, backlog item, incident | GitHub Issue (via `python -m tracking`) |
 
 ## When NOT to create
