@@ -16,6 +16,7 @@
 - Operate on the entire invoking worktree, even from a subdirectory. Use its Git state and exact unresolved paths. Apply-backend rebases use manual recovery. Standalone merge, cherry-pick, revert, and `git am` states are ineligible.
 - Treat side selection as whole-file replacement. Confirm once per invocation (`resolve` interactively, `-f` or `HUG_FORCE=true` for scripts). `-y` alone returns exit 3. Preview is read-only. Confirmation, explicit preview, and errors stay visible under `--quiet`.
 - Preserve the editor, hooks, and todo actions. Resume the batch only at a verified later rebase conflict. Let an empty plain pick advance only when the saved policy permits dropping it. Leave a recreated merge with no staged tree change in place for an explicit merge commit. Preserve deliberate pauses and failures for manual recovery.
+- Run side selection with exclusive use of the invoking worktree’s index and rebase state during the command. Recheck before publication and before continuation to detect intervening changes in the supported flow. Git’s index lock protects each individual write.
 - Use Make test targets. In this checkout `make test` runs unit and integration tests. The Bash and Python library targets cover the rest of the suite.
 
 ## File responsibilities
@@ -35,7 +36,7 @@
 
 **Files:** Modify `git-config/lib/hug-git-rebase` and `tests/lib/test_hug_git_rebase.bats`.
 
-**Interfaces:** `rebase_git_path root name` prints the absolute Git metadata path and propagates query failures. `rebase_read_stop root snapshot state_name` writes `git ls-files -u -z` to a caller-owned file and fills a caller-owned associative array. On success `state[kind]` is one of `replay`, `recreated-merge`, `manual-rebase`, `apply-rebase`, `am`, `merge`, `cherry-pick`, `revert`, `unsupported`, or `none`. For the merge backend it also returns `action`, `step`, `oid`, `orig_head`, `onto`, `verified_step`, and `drop_empty` when the corresponding state is available. The latter two fields default to `false`. Keep the no-argument interface of `rb_assert_no_rebase_in_progress`.
+**Interfaces:** `rebase_worktree_root out_name` assigns the invoking worktree’s root to the caller through a nameref. `rebase_git_path root name` prints the absolute Git metadata path and propagates query failures. `rebase_read_stop root snapshot state_name` writes `git ls-files -u -z` to a caller-owned file and fills a caller-owned associative array. On success `state[kind]` is one of `replay`, `recreated-merge`, `manual-rebase`, `apply-rebase`, `am`, `merge`, `cherry-pick`, `revert`, `unsupported`, or `none`. For the merge backend it also returns `action`, `step`, `oid`, `orig_head`, `onto`, `verified_step`, and `drop_empty` when the corresponding state is available. The latter two fields default to `false`. Keep the no-argument interface of `rb_assert_no_rebase_in_progress`.
 
 - [ ] **Write a failing state test.** In the existing library fixture, commit `first.txt` and `nested/anchor` on `main`, branch `side-state` there, and commit different versions of `first.txt` on the two branches. Back on `main`, create the linked checkout with `hug wtc side-state -y` and record `linked=$(hug wtl --path-only side-state)`. Pause a real merge-backend rebase with `git -C "$linked/nested" rebase --merge main`. Check exit 1 and conflict output. Assert that the reader returns the linked checkout’s stopped commit and that the primary checkout reports `none`:
 
@@ -52,11 +53,19 @@
   [[ ${stop[kind]} == none && ! -s "$BATS_TEST_TMPDIR/unmerged" ]]
   ```
 
-  Keep the existing start-guard cases for both backend directories. Also call the guard from the nested directory of the linked fixture. Run `make test-lib TEST_FILE=test_hug_git_rebase.bats` and verify that the new reader test fails because the function is absent.
+  Add a second fixture with two independent repos named `repo` and `$'repo\n\n'` in the same temp directory. Give each a paused rebase with a different stage 3 blob. From a subdirectory of the second repo, require the root helper to preserve both newline bytes and the reader to return only that repo’s conflict. Keep the existing start-guard cases for both backend directories. Also call the guard from the nested directory of the linked fixture. Run `make test-lib TEST_FILE=test_hug_git_rebase.bats` and verify that the new reader test fails because the function is absent.
 
-- [ ] **Share the metadata lookup.** Add this helper above the start guard. The guard obtains the root with `git rev-parse --show-toplevel` and retains both existing backend directory checks, including its current behavior for a standalone `git am` state. A metadata lookup failure blocks the operation before `rb` creates any backup.
+- [ ] **Share the metadata lookup.** Add this helper above the start guard. Use `rebase_worktree_root` for the start guard, the side-pickers, and post-rebase `rb` reporting. Preserve trailing newline bytes in the root path. The guard retains both backend directory checks, including a standalone `git am` state. A metadata lookup failure blocks the operation before `rb` creates any backup.
 
   ```bash
+  rebase_worktree_root() {
+    local -n _rebase_root_out="$1"
+    local captured
+    captured=$(git rev-parse --show-toplevel && printf '.') || return 1
+    [[ $captured == *$'\n.' ]] || return 1
+    _rebase_root_out=${captured%$'\n.'}
+  }
+
   rebase_git_path() {
     local root="$1" name="$2" path
     path=$(git -C "$root" rev-parse --git-path "$name") || return
@@ -137,7 +146,7 @@
 
   Validate the tab and metadata fields and use the full stopped commit's OID length as the index object ID width. For preview and prompts quote filenames with `printf '%q'`. Make `--all` explicit about repeating the same Git stage across later stop types. Render explicit previews and required confirmation details even if ordinary chatter is suppressed. For actual mutations call `prompt_confirm_danger resolve "Taking a side can overwrite edits to conflicted files"` once. Immediately before checkout, compare the worktree-local stopped step and unresolved entries against the captured state. Use an invocation-local temporary directory and ensure all temporary files are cleaned on exit.
 
-- [ ] **Check out and stage the recorded entries.** Invoke Git from the root with literal pathspec handling, the `checkout` subcommand, the selected side flag, the option separator, and exactly one quoted path. Stop at the first Git checkout error and report its path. Leave unmerged stages available for retry. In the resolver re-read and compare the stop and full NUL snapshot after checkout and before staging. Prepare the complete packet before starting the single index write:
+- [ ] **Check out and stage the recorded entries.** Invoke Git from the root with literal pathspec handling, the `checkout` subcommand, the selected side flag, the option separator, and exactly one quoted path. Stop at the first Git checkout error and report its path. Leave unmerged stages available for retry. Prepare the complete packet first. In the resolver re-read and compare the stop and full NUL snapshot after checkout and packet preparation, immediately before the single index write:
 
   ```bash
   for i in "${!paths[@]}"; do
@@ -146,10 +155,11 @@
     printf '0 %s\t%s\0%s %s\t%s\0' \
       "$zero" "${paths[i]}" "${modes[i]}" "$oid" "${paths[i]}" || return 1
   done > "$packet" || return 1
-  git -C "$root" update-index -z --index-info < "$packet"
   ```
 
-  Check each packet write and Git’s exit status explicitly. A failed packet write stops before calling `update-index`. For each resolved file compare `git --literal-pathspecs -C "$root" ls-files --stage -z -- "$path"` with `printf '%s %s 0\t%s\0' "$mode" "$oid" "$path"`. Use files and `cmp -s` for byte-for-byte comparisons. Verify there are no unmerged entries before continuing. On a staging or verification failure, report the failed path or index batch and leave the rebase paused with Git’s diagnostics.
+  After the final state comparison, publish with `git -C "$root" update-index -z --index-info < "$packet"`.
+
+  Check each packet write and Git’s exit status explicitly. A failed packet write stops before calling `update-index`. For each resolved file compare `git --literal-pathspecs -C "$root" ls-files --stage -z -- "$path"` with `printf '%s %s 0\t%s\0' "$mode" "$oid" "$path"`. Use files and `cmp -s` for byte-for-byte comparisons. Verify there are no unmerged entries and the stopped step still matches before continuing. Decide only from state and queries that succeeded. On a staging or verification failure, report the failed path or index batch and leave the rebase paused with Git’s diagnostics.
 
 - [ ] **Continue and classify the result.** For each supported replay or recreated merge run `git -C "$root" diff --cached --quiet --no-ext-diff --ignore-submodules=none HEAD --`. Interpret 0 as empty, 1 as a staged change, and other codes as errors. An empty plain pick proceeds only with the saved drop policy. For a verified empty pick that needs input, print the choices to edit and stage, keep with `git commit --allow-empty -C REBASE_HEAD` followed by `hug rbc`, or explicitly skip with `hug rbs`. For a recreated merge whose staged tree matches its first parent, return 1 with `MERGE_HEAD` and all sequencer state still in place. To preserve both parents, direct the user to run `git commit --allow-empty --edit -C REBASE_HEAD`, then `hug rbc`. If the user wants to adjust the resolution, direct them to edit and stage the changes before continuing. A re-invocation after staging must still recognize either empty state and give the same recovery guidance. A recreated merge with a nonempty tree diff uses normal Git continuation.
 
@@ -170,6 +180,7 @@
   | Exact index and unusual path | Use `$'file [x],\tname\nnext.txt'` as the first conflict, set stage 3 executable, and configure `sed 's/^topic:/normalized:/'` as a clean filter in fixture-local Git config with a corresponding `info/attributes` entry after the rebase pauses. Capture stage 3 and an unrelated staged entry. Assert stage 0 preserves the chosen mode and OID and the unrelated entry. Make the payload start with `topic:` so the filter changes it, then assert Git continuation refuses, HEAD stays at the same stop, and the index contains the exact chosen entries. Use rebase state and exit status for the refusal assertion because Git can report it as an unresolved conflict even when there are no unmerged stages. |
   | Missing stage | On `topic` delete a path which `main` edits. At the modify/delete stop, `rbc-current -f` should identify the missing stage. Compare snapshots and HEAD before and after. |
   | Failing checkout or index update | Resolve the actual Git path with `type -P git`, then insert a fixture-local shim first in `PATH`. Delegate all other calls and return 1 before writing for the specific checkout or index publication call. Require the initial unmerged snapshot and pending HEAD, and check that continuation was never called. Run separate cases for both failure steps. For the index write, the shim can create a fixture-local `index.lock` immediately before delegating to Git so the rejection exercises Git's actual index locking. This keeps the lock out of the earlier checkout step. |
+  | Index changes before publication | Have a fixture-local path checkout hook stage a distinct manual resolution for the selected file before returning. Assert that the final unmerged snapshot differs, that Hug stops before `update-index` or continuation, and that the manual stage 0 entry remains. |
   | Checkout hook changes the selected path | Install a fixture-local `post-checkout` hook after the rebase pauses. For path checkout (`$3` equals `0`), have it replace `first.txt` with a literal marker and return 0. Capture stage 3 before running `rbc-current -f`. Assert native continuation fails at the current step, stage 0 still holds the selected OID, and the worktree still contains the hook’s edit. |
   | Editor failure | Use `GIT_EDITOR=false` for `rbc-current --all -f`. Assert that the first selection is staged, the step and HEAD remain pending, and the second stop was not handled. |
   | Deliberate pause | Enable `rebase.abbreviateCommands` and insert `b` after the first pick with a fixture sequence editor. Verify that native Git reaches a deliberate pause, regardless of how it renders the token in `done`. Assert that plain mode reports the pause and preserves Git's zero exit status, while batch mode returns 1 as incomplete. Both preserve the remaining todo. |
@@ -212,4 +223,6 @@
 - With Git 2.43.0, the existing `hug rb` reported success after an autostash conflict while the index remained unmerged. Git 2.54.1 also returned zero from native rebase with the index unmerged and saved the stash.
 - On Git 2.43.0 and 2.54.1, a path checkout hook changed a selected file while the unmerged index stayed unchanged. Exact staging preserved the selected OID and native continuation stopped with the hook’s edit intact. An index update with a malformed trailing record failed without publishing its earlier valid records.
 
-The probes cover these Git and prompt behaviors in disposable fixtures. Implementation tasks still need to verify their BATS wiring, real Hug CLI behavior after the change, and the remaining Git-version and platform matrix. Treat unfamiliar sequencer states as manual stops.
+- On Git 2.43.0 and 2.54.1, bare Bash command substitution selected a neighboring repo when the intended root ended with two newlines. Capturing a sentinel and stripping only Git’s delimiter preserved the correct root. A separate process staging the selected path after the final comparison was overwritten by the stale index batch, which also passed the proposed post-write checks. On Git 2.43.0, the checkout hook could stage its own resolution before the final comparison. Holding Git’s lock while preparing a scratch index blocked the other writer for ordinary and split indexes, but `post-index-change` saw the scratch index rather than the live index.
+
+The probes cover these Git and prompt behaviors in disposable fixtures. Implementation still needs to verify the new BATS cases, the Hug CLI end to end, and the remaining Git-version and platform matrix. The planned checks leave a window between the last comparison and Git acquiring the index lock. Concurrent writers in the same worktree would require a separate design that preserves the normal index observed by Git hooks.
