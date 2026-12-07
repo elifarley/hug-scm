@@ -1,0 +1,71 @@
+# Rebase conflict sides and linked worktrees
+
+Status: Draft for review. [elifarley/hug-scm#362](https://github.com/elifarley/hug-scm/issues/362) · [Approved intent](../intents/2026-12-07-rbc-side-semantics-and-linked-worktrees-intent.md)
+
+## Command behavior
+
+Both commands operate on the Git rebase paused in the invoking worktree. A call from a subdirectory, including via `hug -C`, covers conflicts anywhere in that worktree. A plain call resolves the current stop and asks Git to continue once. `--all` repeats the same side choice at later rebase conflicts until Git finishes or needs user action.
+
+| Command | Ordinary commit replay | Merge being recreated by `--rebase-merges` |
+| --- | --- | --- |
+| `hug rbc-current` | The commit being replayed (`--theirs`, index stage 3) | The side being merged into the current rebased `HEAD` (`--theirs`, stage 3) |
+| `hug rbc-other` | The rebased history so far (`--ours`, stage 2) | The current rebased `HEAD` side of the merge (`--ours`, stage 2) |
+
+During `hug rb origin/main`, the rebased history starts at `origin/main` and can already include earlier replayed commits. Keeping the existing direction lets users and scripts retain their side choice. Reversing the directions would silently change the selected files. Adding aliases would expand the CLI while leaving the original names in use. [Git checkout and index-stage documentation](https://git-scm.com/docs/git-checkout#Documentation/git-checkout.txt---ours)
+
+Each choice applies to the entire unresolved file. The help and the confirmation preview explain that this replaces even edits to parts of the file outside the conflicting hunks. Already staged changes on other paths are left to Git’s normal `rebase --continue` behavior.
+
+Use the same descriptions in both commands’ help, the runtime banner, `hug rb` help and conflict guidance, and `docs/commands/rebase.md`. At a supported stop, `hug rb` offers both side-pickers and manual continuation. At an apply-backend stop, it offers manual continuation. If Git failed before reaching a supported rebase conflict, the output reports the actual error and offers side-pickers only if current worktree state supports them. The rebase reference includes the confirmation flag for scripted use.
+
+## Preview and confirmation
+
+Both modes use Hug’s danger confirmation because they can overwrite hand edits to unresolved files. A backup branch can preserve the original commits while those edits exist only in the working tree. Apply the same rule to rebases started by Hug or directly in Git.
+
+- `--dry-run` shows the selected side and the unresolved paths at the current stop, plus any paths that require manual resolution. With `--all`, it states that the choice would repeat at later conflicts. It exits after the preview without confirming or mutating the index, files, refs, or rebase state.
+- Interactive users see the side, paths, and scope before the existing typed confirmation helper asks them to type `resolve`. Confirm once per invocation, including for `--all`. Cancellation leaves the current stop untouched.
+- Non-interactive callers pass `-f` or `--force`, or set `HUG_FORCE=true`. An invocation with `-y` alone follows the existing danger refusal, exit 3. Scripts that previously used the bare commands must provide explicit authorization. Force bypasses confirmation and keeps all repository and conflict checks in effect.
+- `--quiet` suppresses ordinary Hug progress output. Explicit previews, confirmation prompts, and errors remain available. Git’s own continuation output retains its normal behavior. Help and command discovery work outside a repository.
+
+## Rebase state and file selection
+
+Both command scripts call one shared resolver in `hug-git-rebase` with the requested side and scope. Share the worktree-aware metadata lookup with `hug rb` and retain its existing guard against starting a rebase over one already in progress. Resolve paths with `git rev-parse --git-path` from the invoking worktree. Use its own top level for conflict enumeration and file operations.
+
+The resolver requires a merge-backend rebase paused at a recognized replay or merge-recreation conflict, with unresolved index entries. Read the sequencer step number and stopped commit, then check the last action in `done` to distinguish a replay from a recreated merge. Accept Git’s full and abbreviated todo actions. For a merge action, also require a worktree-local `MERGE_HEAD` for the active merge. Recognize an apply-backend rebase using its `rebase-apply/rebasing` marker and direct the user to resolve and stage files manually, then run `hug rbc`. Standalone merge, cherry-pick, and `git am` conflicts receive a refusal for the operation they are in. A paused rebase with a resolved index directs the user to manual continuation.
+
+Read the unresolved entries from `git ls-files -u -z`. Use literal paths rooted at the worktree top level. Preserve spaces, newlines, leading dashes, and pathspec metacharacters. For each stop:
+
+1. Check that every unresolved path has a usable entry on the chosen side before updating any files at that stop. Recheck the step and the selected entries after any interactive confirmation. A missing stage, such as choosing the deleted side of a modify/delete conflict, or an unsupported entry such as a gitlink, requires manual resolution. Report the path and leave all the conflict paths at that stop untouched.
+2. Check out the chosen stage and stage the result on each exact path. Verify that the resulting index entry has the chosen object and mode. On checkout, staging, or verification failure, identify the affected path and stop before invoking Git continuation. Earlier successful updates at that stop remain available for inspection and manual recovery.
+3. Once all paths are resolved, ask Git to continue. Leave the user’s editor, hooks, and remaining rebase instructions in effect.
+
+Use the same eligibility check and side descriptions for `hug rb` conflict guidance and the side-pickers. Keep worktree-local state checks separate from mutation so help and previews can render without taking action.
+
+## Continuing and stopping
+
+Read the state again after each Git continuation. The status code alone cannot distinguish a later conflict, a deliberate pause, and completion.
+
+| State after Git continuation | Plain mode | `--all` |
+| --- | --- | --- |
+| Git succeeds, rebase state is gone, and the index has no unresolved paths | Report completion and exit 0. | Report completion and exit 0. |
+| Git advances to a verified later rebase conflict in the same worktree | Report that the first stop was resolved and the rebase has paused again. Return Git’s nonzero status. | Apply the same side at the new stop. |
+| Git pauses deliberately, for example on `edit` or `break` | Leave the pause in place, report it, and return Git’s status. | Leave the pause in place and return a nonzero status because the batch is incomplete. |
+| Git fails at the same step, stops in an unsupported state, or ends with unresolved paths such as a conflict reapplying autostashed changes | Report the actual state and leave it for manual recovery. Return nonzero. | Same. |
+
+Verify progress using the merge sequencer’s current step and stopped commit, such as `msgnum`, `stopped-sha`, and the current action recorded in `done`. Require evidence of a new eligible stopped step and unresolved paths before repeating. An unchanged step with an editor error, a failed `exec`, or an unrecognized state stops the batch. Keep Git’s diagnostics visible. A later conflict may occur after intervening clean commits.
+
+### Commits made empty by side selection
+
+After resolving the paths, an ordinary replay can have no staged change relative to `HEAD`. Check that state before calling Git continuation. For a plain `pick`, let Git continue if the worktree’s merge sequencer explicitly records the drop policy in `rebase-merge/drop_redundant_commits` and has no conflicting keep marker. At other ordinary replay actions, or when the empty policy is keep, stop, or unknown, leave the pending commit intact, return nonzero, and explain that the user can keep, edit, or explicitly skip it. A merge-recreation step can produce a merge commit even when its tree matches the first parent, so use the normal continuation path for that step.
+
+Hug never calls `git rebase --skip` automatically. A clean index alone provides no reason to discard the pending commit. A local Git 2.43 probe showed that `git rebase --continue` after selecting a side that made a conflicted commit empty dropped that commit under `--empty=keep` and `--empty=ask` as well as `--empty=drop`. The explicit policy check keeps Hug from silently discarding a commit when the user expected to keep it or decide interactively. [Git rebase empty-commit options](https://git-scm.com/docs/git-rebase) · [Git 2.43 sequencer markers](https://github.com/git/git/blob/v2.43.0/sequencer.c)
+
+## Regression coverage
+
+Use BATS through the Makefile. Use real Git histories and assert the index, file contents, and rebase state in addition to help text and exit status.
+
+- Exercise both commands against the first of two conflict stops in a linked worktree. Assert which file version lands, that plain mode reports the later stop, and that `--all` handles both stops for either side. Include an invocation from a subdirectory where the conflict is outside that directory. Keep primary-checkout coverage and show that the stage 2 choice can include an earlier replayed change.
+- Keep a linked rebase paused while a sibling worktree has an unresolved merge. Invoking either side-picker from the sibling must leave both worktrees untouched. Cover an apply-backend rebase and standalone `git am` so the diagnostic sends only the real rebase to `hug rbc`.
+- Exercise preview and declined or insufficient authorization for both modes without index or worktree changes. Verify that `-f` authorizes the selected side and that quiet mode still reports errors.
+- Include an unusual valid filename and an unrelated modified path. Assert exact file and index matches. Cover a missing selected stage and a failed checkout or stage so neither path can trigger Git continuation or accidentally stage a fallback version.
+- Cover a failing commit editor, a deliberate interactive pause, and a verified empty commit under drop and keep or stop policies. Check that failed or deliberate pauses preserve pending work. Exercise a recreated merge and check the banner’s stage mapping and resulting parents.
+- Assert that `hug rb` offers both mappings at a supported conflict and that the side-picker help works outside a repository. Run the existing targeted rebase tests and full suite with `make test` during implementation.
