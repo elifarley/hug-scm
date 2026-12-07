@@ -7,6 +7,7 @@
 # - Checking for rebase conflicts
 # - Resolving conflicts with strategy selection
 # - Automated conflict resolution for entire rebases
+# - Reading the stop state of the rebase paused in the invoking worktree
 #
 # All functions are designed to work with the hug-common library
 # and follow consistent patterns for error handling and user feedback.
@@ -199,21 +200,51 @@ rebase_finish_all() {
 # Error and return non-zero if a rebase is already in progress.
 # Checks BOTH backends:
 #   - rebase-merge  (the merge backend; the default)
-#   - rebase-apply  (the apply/`am` backend)
+#   - rebase-apply  (the apply backend: an apply rebase OR a standalone `git am`)
 # Uses `git rev-parse --git-path` to resolve the path WORKTREE-AWARE
 # (eng-review Codex #1): in linked worktrees, `.git` is a FILE pointing at
 # the main repo's worktrees/<name>/ dir, so a literal `.git/rebase-merge`
 # check would silently miss an in-progress rebase and create the orphan
 # backup this guard exists to prevent. `--git-path` resolves correctly in
 # both plain repos and linked worktrees.
+#
+# Failure semantics:
+#   - A METADATA LOOKUP FAILURE returns 1: an unreadable repository is not
+#     evidence that no rebase is in progress, and rb must not heap a fresh
+#     backup on top of state it cannot see. The old `2>/dev/null || true`
+#     silently treated lookup failure as "no rebase" — exactly the orphan-
+#     backup scenario this guard exists to prevent.
+#   - rebase-apply is classified by its lifecycle marker (see
+#     rebase_apply_state_kind): a standalone `git am` gets mail-specific
+#     recovery, a rebase gets hug rbc/rba, and a markerless or contradictory
+#     state gets pointed at git status.
 rb_assert_no_rebase_in_progress() {
-  local sub
+  local sub dir state_kind
   for sub in "rebase-merge" "rebase-apply"; do
-    local dir
-    dir=$(git rev-parse --git-path "$sub" 2>/dev/null || true)
-    if [[ -n "$dir" && -d "$dir" ]]; then
-      echo "Error: A rebase is already in progress (found $dir). Run 'hug rbc' to continue after resolving conflicts, or 'hug rba' to abort, then retry." >&2
+    if ! dir=$(rebase_git_path "$sub"); then
+      printf "Error: Cannot read Git metadata (%s lookup failed). Run 'git status' to inspect the repository.\n" "$sub" >&2
       return 1
+    fi
+    if [[ -n "$dir" && -d "$dir" ]]; then
+      # rebase-merge is always a rebase; rebase-apply needs its marker read.
+      state_kind="rebase"
+      if [[ "$sub" == "rebase-apply" ]]; then
+        state_kind=$(rebase_apply_state_kind "$dir")
+      fi
+      case "$state_kind" in
+        rebase | apply-rebase)
+          printf '%s\n' "Error: A rebase is already in progress (found $dir). Run 'hug rbc' to continue after resolving conflicts, or 'hug rba' to abort, then retry." >&2
+          return 1
+          ;;
+        am)
+          printf '%s\n' "Error: A standalone 'git am' is in progress (found $dir). Run 'git am --continue' to continue after resolving conflicts, or 'git am --abort' to abort, then retry." >&2
+          return 1
+          ;;
+        *)
+          rebase_report_unidentified_dir "$dir"
+          return 1
+          ;;
+      esac
     fi
   done
   return 0
@@ -291,4 +322,384 @@ rb_render_plan() {
   else
     printf 'Authorization: danger-tier; needs %s (typed-word confirmation interactively)\n' "${RB_PLAN_AUTH_FLAG}" >&2
   fi
+}
+
+################################################################################
+# Rebase stop-state reader (elifarley/hug-scm#362)
+#
+# Describes the rebase/operation paused in the INVOKING worktree so callers
+# (the rb conflict guidance, later the rbc side-pickers) can decide what the
+# current stop supports.
+#
+# Ground rule — keep Git in the invocation directory: `git rev-parse
+# --git-path` answers with a path (relative OR absolute) that is only valid
+# from the directory the question was asked in. Every lookup here, and every
+# read of the path it returns, runs WITHOUT changing directory. That keeps
+# relative overrides such as `GIT_DIR=../.git GIT_WORK_TREE=..` selecting the
+# same repository (a chdir to the worktree root would re-resolve `../.git`
+# against the new CWD and silently read a DIFFERENT repo) and keeps
+# worktree-wide queries rooted at the invoking worktree even from a
+# subdirectory. Metadata names are therefore queried one name per call:
+# `--git-path <name>` output keeps interior newlines of the repo path intact,
+# while any multi-name listing would be ambiguous under such a path.
+#
+# rebase_read_stop is read-only: it writes the caller-owned snapshot file and
+# fills the caller-owned associative array; it never mutates the index, refs,
+# or rebase state.
+################################################################################
+
+# Run git for a root-anchored pathspec query, pinning every pathspec knob so
+# ambient settings (a caller's GIT_LITERAL_PATHSPECS, diff.relative, ...)
+# cannot change which paths a query matches or how they are reported.
+# Scope is per-call on purpose: only these rebase queries need the pin.
+rebase_pathspec_git() {
+  GIT_LITERAL_PATHSPECS=0 GIT_GLOB_PATHSPECS=0 \
+    GIT_NOGLOB_PATHSPECS=0 GIT_ICASE_PATHSPECS=0 git "$@"
+}
+
+# Resolve one FIXED metadata name (rebase-merge, rebase-apply, MERGE_HEAD,
+# ...) to the invoking worktree's path and propagate git's status on failure.
+# Git may answer with a relative or an absolute path; callers must query AND
+# use the result from the same directory.
+rebase_git_path() {
+  git rev-parse --git-path "$1"
+}
+
+# Classify a rebase-apply state directory by its lifecycle marker:
+#   rebasing -> apply-rebase   (an apply-backend `git rebase --apply`)
+#   applying -> am             (a standalone `git am`)
+# Both markers (a failed `git am -3` inside a paused rebase writes both) or
+# neither (hand-made or partially removed state) -> unsupported.
+# Prints exactly one of: apply-rebase, am, unsupported.
+rebase_apply_state_kind() {
+  local dir="$1"
+  local rebasing=false applying=false
+  if [[ -f "$dir/rebasing" ]]; then rebasing=true; fi
+  if [[ -f "$dir/applying" ]]; then applying=true; fi
+  if [[ "$rebasing" == true && "$applying" == false ]]; then
+    printf 'apply-rebase\n'
+  elif [[ "$applying" == true && "$rebasing" == false ]]; then
+    printf 'am\n'
+  else
+    printf 'unsupported\n'
+  fi
+}
+
+# Report an operation state directory that carries no recognizable marker
+# and point the user at git status. Shared by the start guard and the stop
+# reader so both send the same recovery guidance.
+rebase_report_unidentified_dir() {
+  printf "Error: Cannot identify the Git operation in %s (missing or contradictory state markers). Run 'git status' to inspect it.\n" "$1" >&2
+}
+
+# Normalize one sequencer todo action token to its long form. Unknown tokens
+# pass through unchanged — the caller keeps stops with unrecognized actions
+# in manual recovery.
+_rb_normalize_todo_action() {
+  case "$1" in
+    p) printf 'pick' ;;
+    r) printf 'reword' ;;
+    e) printf 'edit' ;;
+    s) printf 'squash' ;;
+    f) printf 'fixup' ;;
+    m) printf 'merge' ;;
+    b) printf 'break' ;;
+    x) printf 'exec' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# Last nonblank, noncomment row of a sequencer `done` file; prints the
+# NORMALIZED action word (empty when nothing usable remains). Git records
+# todo entries in both long and abbreviated spellings depending on how the
+# rebase was started, so classification must never compare the raw token —
+# that is how a deliberate `b`/`break` stop would sneak past as a replay.
+_rb_last_todo_action() {
+  local line word action=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ -z "${line//[[:space:]]/}" || "$line" =~ ^[[:space:]]*# ]]; then
+      continue
+    fi
+    read -r word _ <<<"$line" || true
+    action=$(_rb_normalize_todo_action "$word")
+  done < "$1"
+  printf '%s' "$action"
+}
+
+# Read one fixed rebase metadata file (an OID, a step number, ...), stripping
+# the trailing newline git writes. Prints empty when the file is ABSENT — and
+# equally when it is present but unreadable (the cat failure maps to empty):
+# both degrade to manual recovery BY DESIGN, never to false eligibility. An
+# absent marker is manual-recovery information, never an error.
+_rb_read_meta_value() {
+  if [[ -f "$1" ]]; then
+    cat "$1" 2>/dev/null || true
+  fi
+}
+
+# Print the full commit ID when $1 resolves to a commit in the invoking
+# worktree; nonzero (and no output) otherwise.
+_rb_verify_commit() {
+  git rev-parse --verify --quiet "${1}^{commit}"
+}
+
+# Classify a merge-backend rebase stop ($2 = resolved rebase-merge dir).
+# Fills the caller's array named by $3.
+#
+# Kind starts at manual-rebase and is upgraded to replay / recreated-merge
+# ONLY when every eligibility check passes AND the unmerged snapshot is
+# nonempty. All verified metadata is still reported on manual-rebase stops
+# so manual recovery can print it. Deliberate stops (edit with its amend
+# marker, break, exec) stay separate from eligible conflicts.
+_rb_read_merge_backend_stop() {
+  local snapshot="$1" merge_dir="$2"
+  local -n __rb_stop="$3"
+
+  __rb_stop[action]=""
+  __rb_stop[step]=""
+  __rb_stop[oid]=""
+  __rb_stop[orig_head]=""
+  __rb_stop[onto]=""
+  __rb_stop[head]=""
+  __rb_stop[merge_head]=""
+  __rb_stop[kind]=manual-rebase
+
+  # --- last todo action ---
+  if [[ -f "$merge_dir/done" ]]; then
+    __rb_stop[action]=$(_rb_last_todo_action "$merge_dir/done")
+  fi
+  local action=${__rb_stop[action]}
+
+  # --- step identity ---
+  __rb_stop[step]=$(_rb_read_meta_value "$merge_dir/msgnum")
+  local step=${__rb_stop[step]}
+  local stopped=""
+  stopped=$(_rb_read_meta_value "$merge_dir/stopped-sha")
+
+  # The stopped SHA is verified against the worktree-local REBASE_HEAD: a
+  # match proves this worktree's stop is the one the sequencer recorded.
+  local oid=""
+  oid=$(_rb_verify_commit 'REBASE_HEAD') || oid=""
+  __rb_stop[oid]=$oid
+
+  __rb_stop[orig_head]=$(_rb_read_meta_value "$merge_dir/orig-head")
+  __rb_stop[onto]=$(_rb_read_meta_value "$merge_dir/onto")
+  local orig_head=${__rb_stop[orig_head]} onto=${__rb_stop[onto]}
+
+  # --- worktree-local HEAD (the rebased history so far) ---
+  # Resolved BEFORE the eligibility verdict so it can gate it: Task 2's
+  # stage-2 comparison reads this ID, so a stop whose HEAD does not resolve
+  # can never carry fully verified metadata (and never kind=replay).
+  local head=""
+  head=$(_rb_verify_commit 'HEAD') || head=""
+  __rb_stop[head]=$head
+
+  local verified=true
+  if [[ ! "$step" =~ ^[0-9]+$ ]]; then verified=false; fi
+  if [[ -z "$oid" || "$stopped" != "$oid" ]]; then verified=false; fi
+  if [[ -z "$orig_head" ]] || ! _rb_verify_commit "$orig_head" >/dev/null; then verified=false; fi
+  if [[ -z "$onto" ]] || ! _rb_verify_commit "$onto" >/dev/null; then verified=false; fi
+  if [[ -z "$head" ]]; then verified=false; fi
+  __rb_stop[verified_step]=$verified
+
+  # --- standalone operation markers in the SAME worktree ---
+  local mh_path cp_path rv_path
+  if ! mh_path=$(rebase_git_path MERGE_HEAD) \
+    || ! cp_path=$(rebase_git_path CHERRY_PICK_HEAD) \
+    || ! rv_path=$(rebase_git_path REVERT_HEAD); then
+    printf "Error: Cannot read Git metadata (operation marker lookup failed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+  local have_mh=false have_cp=false have_rv=false
+  if [[ -e "$mh_path" ]]; then have_mh=true; fi
+  if [[ -e "$cp_path" ]]; then have_cp=true; fi
+  if [[ -e "$rv_path" ]]; then have_rv=true; fi
+
+  # Capture the recreated-merge input whenever a merge action has a single
+  # valid MERGE_HEAD — independent of eligibility, so manual recovery at a
+  # degraded stop still knows both parents. Multi-parent (octopus) or
+  # unresolvable content stays empty ("ambiguous input" -> manual recovery).
+  if [[ "$action" == "merge" && "$have_mh" == true ]]; then
+    local mh_value=""
+    mh_value=$(_rb_read_meta_value "$mh_path")
+    if [[ -n "$mh_value" && "$mh_value" != *$'\n'* ]]; then
+      local mh_oid=""
+      mh_oid=$(_rb_verify_commit "$mh_value") || mh_oid=""
+      if [[ -n "$mh_oid" ]]; then
+        __rb_stop[merge_head]=$mh_oid
+      fi
+    fi
+  fi
+
+  # --- eligibility for replay / recreated-merge ---
+  local eligible=false
+  if [[ "$verified" == true ]]; then
+    case "$action" in
+      pick | reword | squash | fixup)
+        # Ordinary replay: the incoming commit IS this stop's REBASE_HEAD.
+        # A MERGE_HEAD (or any other operation marker) means a different
+        # operation was stacked onto the stop, which the side mapping in the
+        # design does not cover.
+        if [[ "$have_mh" == false && "$have_cp" == false && "$have_rv" == false ]]; then
+          eligible=true
+        fi
+        ;;
+      merge)
+        # Recreated merge: MERGE_HEAD is the side being merged into the
+        # rebased HEAD; it must have been captured as exactly one valid
+        # commit ID above.
+        if [[ "$have_mh" == true && "$have_cp" == false \
+          && "$have_rv" == false && -n "${__rb_stop[merge_head]}" ]]; then
+          eligible=true
+        fi
+        ;;
+    esac
+  fi
+
+  # Deliberate `edit` pause: the amend marker means the replayed commit has
+  # already reached its deliberate pause. A nested conflict there can leave
+  # REBASE_HEAD, the stopped SHA and the action unchanged even after the
+  # user amended the paused commit, so eligibility is refused regardless of
+  # the saved amend OID vs the current HEAD, and regardless of any unmerged
+  # paths that appeared later. The rule is specific to `edit`: Git also
+  # writes `amend` at genuine squash/fixup conflicts, which stay eligible.
+  if [[ "$action" == "edit" && -f "$merge_dir/amend" ]]; then
+    __rb_stop[kind]=manual-rebase
+    return 0
+  fi
+
+  # Final classification: eligible replay/merge-recreation additionally
+  # requires unresolved paths. Verified metadata with an EMPTY snapshot is
+  # manual recovery (e.g. the index was already resolved at this stop).
+  if [[ "$eligible" == true && -s "$snapshot" ]]; then
+    if [[ "$action" == "merge" ]]; then
+      __rb_stop[kind]=recreated-merge
+    else
+      __rb_stop[kind]=replay
+    fi
+  fi
+
+  # Empty-commit policy pin: only a PLAIN pick with the sequencer's explicit
+  # drop marker and no conflicting keep marker records a droppable stop.
+  if [[ "$action" == "pick" \
+    && -f "$merge_dir/drop_redundant_commits" \
+    && ! -e "$merge_dir/keep_redundant_commits" ]]; then
+    __rb_stop[drop_empty]=true
+  fi
+
+  return 0
+}
+
+# Read the rebase/operation stop state of the INVOKING worktree.
+#
+# Usage: rebase_read_stop <snapshot_file> <state_array_name>
+#
+#   <snapshot_file>    caller-owned file, overwritten with a worktree-wide
+#                      NUL-delimited unmerged-index snapshot
+#                      (`git ls-files --full-name -u -z -- ':(top)'`)
+#   <state_array_name> NAME of a caller-owned associative array; reset and
+#                      filled by this function
+#
+# Returns 0 for every completed classification and 1 ONLY for genuine query
+# failures (git metadata or unmerged-index lookup) — those are operational
+# errors. Absent stop markers are never errors: they classify as manual
+# recovery.
+#
+# state[kind] is one of:
+#   replay          merge-backend rebase paused on an ordinary replayed
+#                   commit (pick/reword/squash/fixup) with unresolved paths
+#   recreated-merge merge-backend rebase paused recreating a merge
+#                   (--rebase-merges); state[merge_head] = incoming parent
+#   manual-rebase   merge-backend rebase stopped elsewhere: edit/break/exec,
+#                   unverifiable step identity, already-resolved index, ...
+#   apply-rebase    apply-backend rebase (rebase-apply/rebasing marker)
+#   am              standalone `git am` (rebase-apply/applying marker)
+#   merge | cherry-pick | revert   standalone operation conflict
+#   unsupported     backend dirs or operation markers contradictory/incomplete
+#   none            no operation in this worktree
+#
+# Merge-backend fields (best effort, empty when unavailable): action, step,
+# oid, orig_head, onto, head, merge_head. state[verified_step] and
+# state[drop_empty] are booleans defaulting to false. drop_empty=true marks
+# a plain pick whose commit Git is allowed to drop when made empty.
+rebase_read_stop() {
+  local snapshot="$1"
+  local -n __rb_stop="$2"
+
+  __rb_stop=()
+  __rb_stop[verified_step]=false
+  __rb_stop[drop_empty]=false
+
+  # Worktree-wide unmerged snapshot FIRST: a failed query is an operational
+  # error, not an empty result, and callers always get an honest byte image
+  # of the unresolved index (root-relative, NUL-delimited, newline-safe).
+  if ! rebase_pathspec_git ls-files --full-name -u -z -- ':(top)' > "$snapshot"; then
+    printf "Error: Cannot read the unmerged index (git ls-files failed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+
+  local merge_dir apply_dir
+  if ! merge_dir=$(rebase_git_path rebase-merge) \
+    || ! apply_dir=$(rebase_git_path rebase-apply); then
+    printf "Error: Cannot read Git metadata (rebase state lookup failed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+
+  local have_merge=false have_apply=false
+  if [[ -n "$merge_dir" && -d "$merge_dir" ]]; then have_merge=true; fi
+  if [[ -n "$apply_dir" && -d "$apply_dir" ]]; then have_apply=true; fi
+
+  # Both backends at once cannot be classified — a failed `git am -3` inside
+  # a paused rebase creates exactly this combination. Manual inspection only.
+  if [[ "$have_merge" == true && "$have_apply" == true ]]; then
+    __rb_stop[kind]=unsupported
+    printf "Error: Both rebase state directories exist (%s and %s); the operation cannot be classified. Run 'git status' to inspect it.\n" "$merge_dir" "$apply_dir" >&2
+    return 0
+  fi
+
+  if [[ "$have_apply" == true ]]; then
+    case "$(rebase_apply_state_kind "$apply_dir")" in
+      apply-rebase) __rb_stop[kind]=apply-rebase ;;
+      am) __rb_stop[kind]=am ;;
+      *)
+        __rb_stop[kind]=unsupported
+        rebase_report_unidentified_dir "$apply_dir"
+        ;;
+    esac
+    return 0
+  fi
+
+  if [[ "$have_merge" == true ]]; then
+    _rb_read_merge_backend_stop "$snapshot" "$merge_dir" "$2"
+    return $?
+  fi
+
+  # Neither backend: classify by standalone operation marker in this
+  # worktree; conflicting markers -> unsupported; none -> none.
+  local mh cp rv
+  if ! mh=$(rebase_git_path MERGE_HEAD) \
+    || ! cp=$(rebase_git_path CHERRY_PICK_HEAD) \
+    || ! rv=$(rebase_git_path REVERT_HEAD); then
+    printf "Error: Cannot read Git metadata (operation marker lookup failed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+
+  local ops=()
+  if [[ -e "$mh" ]]; then ops+=("merge"); fi
+  if [[ -e "$cp" ]]; then ops+=("cherry-pick"); fi
+  if [[ -e "$rv" ]]; then ops+=("revert"); fi
+
+  case "${#ops[@]}" in
+    0)
+      __rb_stop[kind]=none
+      ;;
+    1)
+      __rb_stop[kind]=${ops[0]}
+      ;;
+    *)
+      __rb_stop[kind]=unsupported
+      printf "Error: Conflicting operation markers (%s). Run 'git status' to inspect it.\n" "${ops[*]}" >&2
+      ;;
+  esac
+  return 0
 }

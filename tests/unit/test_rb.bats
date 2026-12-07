@@ -155,13 +155,60 @@ count_backups() {
 }
 
 @test "rb: refuses on rebase-apply backend, creates no backup" {
+  # The rebasing marker is what Git writes for an apply-backend rebase; a
+  # bare rebase-apply dir is an unidentified state (see the inspection test).
   git checkout -q feature
-  mkdir -p .git/rebase-apply
+  local apply_dir
+  apply_dir=$(git rev-parse --git-path rebase-apply)
+  mkdir -p "$apply_dir"
+  : > "$apply_dir/rebasing"
   run hug rb main -y
   assert_failure
   assert_output --partial "A rebase is already in progress"
+  assert_output --partial "hug rbc"
   [[ "$(count_backups)" -eq 0 ]]
-  rmdir .git/rebase-apply 2>/dev/null || true
+  rm -rf "$apply_dir"
+}
+
+@test "rb: blocked by a standalone git am; mail recovery guidance, no backup" {
+  git checkout -q feature
+  # Patch whose context no longer matches the checked-out state: applying it
+  # with `git am` conflicts and leaves the rebase-apply state behind.
+  printf 'patched\n' > x.txt
+  git commit -q -am "feature 2"
+  local patch="$BATS_TEST_TMPDIR/am-conflict.patch"
+  git format-patch -1 HEAD --stdout > "$patch"
+  git checkout -q -B amtest main
+  printf 'conflict\n' > x.txt
+  git add x.txt
+  git commit -q -m "main side"
+
+  git am "$patch" >/dev/null 2>&1 || true
+  local apply_dir
+  apply_dir=$(git rev-parse --git-path rebase-apply)
+  [[ -d "$apply_dir" ]]
+
+  run hug rb main -y
+  assert_failure
+  assert_output --partial "git am --continue"
+  assert_output --partial "git am --abort"
+  refute_output --partial "hug rbc"
+  [[ "$(count_backups)" -eq 0 ]]
+  git am --abort >/dev/null 2>&1 || true
+}
+
+@test "rb: refuses when apply state has no marker; directs to git status, no backup" {
+  git checkout -q feature
+  local apply_dir
+  apply_dir=$(git rev-parse --git-path rebase-apply)
+  mkdir -p "$apply_dir"
+  run hug rb main -y
+  assert_failure
+  assert_output --partial "$apply_dir"
+  assert_output --partial "git status"
+  refute_output --partial "hug rbc"
+  [[ "$(count_backups)" -eq 0 ]]
+  rm -rf "$apply_dir"
 }
 
 # -----------------------------------------------------------------------------
