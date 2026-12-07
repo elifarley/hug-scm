@@ -10,7 +10,7 @@ Both commands also check a literal `.git/rebase-merge` directory. A linked workt
 
 ## Proposed outcome
 
-A user can tell which version Hug will select from each command’s help, Hug’s rebase conflict guidance, and the banner printed before resolution. Preserve the existing side mapping and describe it in terms of the two versions Git can check out.
+A user can tell which version Hug will select from each command’s help, Hug’s rebase conflict guidance, and the banner printed before resolution. Preserve the existing side mapping and describe it in terms of the two versions Git can check out. The `hug rb` conflict guidance offers the side-pickers only when the current worktree has unresolved conflicts in a rebase using the merge backend.
 
 | Command | Version selected when replaying an ordinary commit | Git checkout flag |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ A user can tell which version Hug will select from each command’s help, Hug’
 
 For example, during `hug rb origin/main`, `rbc-current` selects the file as it exists in the feature commit Git is replaying, and `rbc-other` selects the file from the history built on `origin/main`, which can already include earlier replayed commits. [Git checkout documentation](https://git-scm.com/docs/git-checkout#Documentation/git-checkout.txt---ours)
 
-Both side-pickers use the invoking worktree’s rebase state throughout resolution with Git’s merge backend. A plain invocation selects and stages the chosen version of each unresolved file at the current stop, then asks Git to continue. With `--all`, Hug applies the same choice at subsequent conflict stops and reports completion only after the rebase finishes.
+Both side-pickers use the invoking worktree’s rebase state and resolve conflicts across that worktree, including when invoked from a subdirectory. A plain invocation selects and stages the chosen version of each unresolved file at the current stop, then asks Git to continue. With `--all`, Hug applies the same choice at subsequent conflict stops and reports completion only after the rebase finishes.
 
 If a selected version cannot be applied or staged, Hug reports the path and stops before continuing the rebase. With `--all`, Hug respects deliberate pauses such as an interactive `edit` and reports failures such as an editor error with guidance to resume manually. Skipping a commit requires a verified reason for the stop and permission from the empty-commit policy.
 
@@ -32,8 +32,8 @@ If a selected version cannot be applied or staged, Hug reports the path and stop
 
 - Keep the existing command names and their selected Git sides. Swapping the sides would change the files selected by existing scripts and conflict with the current command reference. Describe whole-file selection and honor `--quiet` for new progress messages.
 - Use the same worktree-aware Git path lookup as the existing `hug rb` guard. Require a paused rebase with unresolved files in the invoking worktree before taking action. Rebase state belonging to a sibling worktree, a merge, or a cherry-pick cannot authorize either command.
-- Apply each side choice to the exact unresolved path and preserve unrelated paths. If a side has no file version, handle a selected deletion explicitly or stop for manual resolution.
-- Verify both commands against real conflicts in a linked worktree and assert the file contents they select. Exercise `--all` for both commands across multiple stops. Verify that a checkout without its own paused rebase refuses safely and that a failed continuation leaves the pending commit available for manual recovery.
+- Resolve paths relative to the invoking worktree’s root so the path Git reports identifies the same file even when the caller is in a subdirectory. Apply each side choice to the exact unresolved path and preserve unrelated paths. If a side has no file version, handle a selected deletion explicitly or stop for manual resolution.
+- Verify both commands against real conflicts in a linked worktree and assert the file contents they select. Include an invocation from a subdirectory with a conflict outside that directory. Exercise `--all` for both commands across multiple stops. Verify that a checkout without its own paused rebase refuses safely and that a failed continuation leaves the pending commit available for manual recovery.
 
 ## Open questions
 
