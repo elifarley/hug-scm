@@ -205,9 +205,9 @@ The main `hug-git-kit` file sources all these modules to maintain backward compa
 - Extract metadata (`extract_original_name`, `format_backup_display_name`)
 
 #### hug-git-rebase
-- Check for rebase conflicts (`abort_if_no_rebase_conflict`)
-- Resolve current conflict (`rebase_pick`)
-- Auto-resolve all remaining conflicts (`rebase_finish_all`)
+- Read the stop state of the rebase paused in the invoking worktree (`rebase_read_stop`) -- classifies the stop (replay / recreated-merge / manual-rebase / apply-rebase / am / merge / cherry-pick / revert / unsupported / none) into a caller-owned associative array and writes a worktree-wide NUL-delimited unmerged-index snapshot to a caller-owned file. Returns 1 ONLY for genuine query failures (absent stop markers classify as manual recovery, never as errors). Worktree-aware via `git rev-parse --git-path`, queried one name per call from the invocation directory, so relative Git overrides (`GIT_DIR`, `GIT_WORK_TREE`) keep selecting the same repository. Helpers: `rebase_pathspec_git` (pathspec pins for root-anchored queries), `rebase_git_path`, `rebase_apply_state_kind`, `rebase_report_unidentified_dir`.
+- Resolve a paused stop by taking one recorded side (`rbc_resolve side all dry_run`) -- the single command path behind `hug rbc-current` (side `current`: stage 3, `--theirs`) and `hug rbc-other` (side `other`: stage 2, `--ours`). Owns state comparison, authorization (once-per-invocation danger confirmation "resolve"; `-f`/`HUG_FORCE` for scripts; `-y` alone exits 3), whole-stop preflight (missing stage, gitlink, stage-vs-input tree checks via `rbc_verify_stop_inputs`, index ancestor/descendant collisions via `rbc_check_index_collisions`, filesystem obstructions), directory/file collision refusal, one `git update-index -z --index-info` publication from the captured mode+OID bytes, and Git continuation with result classification (later conflict / deliberate pause / staged-resolution pause / empty-pick recovery / verified completion). `--all` repeats the same side at verified later conflicts until Git finishes or needs user input; `--dry-run` previews without writing. Entry wrapper owns the invocation-local temp directory; `rbc_side_description` is the shared one-line wording for help and banners.
+- Rebase plan/render orchestration (`rb_build_plan`, `rb_render_plan`) and the in-progress start guard (`rb_assert_no_rebase_in_progress`)
 
 #### hug-git-diff
 - Run the canonical pinned changed-files invocation (`pinned_diff`) — the ONE

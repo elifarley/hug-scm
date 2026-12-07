@@ -15,62 +15,73 @@ set -euo pipefail # Exit on error, undefined vars, pipe failures
 
 show_help() {
   cat << EOF
-hug rbc-other: Resolve the present rebase conflict by picking the "other" branch (target branch / incoming changes) version.
+hug rbc-other: Take the "other" side at the rebase conflict paused in this worktree.
 
 USAGE:
-    hug rbc-other [--all] [--quiet] [-h, --help]
+    hug rbc-other [--all] [--dry-run] [--quiet] [-y, --yes] [-f, --force] [-h, --help]
 
 OPTIONS:
-    --all          Resolve conflicts in current commit and automatically apply the same strategy (pick other) to all remaining
-    conflicting commits, completing the rebase
-    --quiet        Suppress output (sets HUG_QUIET=T)
+    --all          Also apply the same side at every LATER conflict (replayed commits and
+    recreated merges) until Git finishes or needs your input
+    --dry-run      Show the selected side and the unresolved paths without touching
+    anything (files, index, refs, and rebase state)
+    --quiet        Suppress ordinary progress; previews, prompts, and errors stay visible
+    -y, --yes      NOT sufficient here: this is a danger-tier action (exit 3; use --force)
+    -f, --force    Authorize non-interactively (scripts); all conflict checks stay in effect
     -h, --help     Show this help
 
 DESCRIPTION:
-    During a rebase, one or more commits from the current branch being rebased may conflict with changes from the other branch.
-    'rbc-other' picks the version from the other branch (target branch / incoming changes).
-    This affects all conflicting files in the current commit being rebased.
-    USe --all to finish the entire rebase using this same choice.
-    WARNING: This may discard your changes. Ensure you understand the conflict before using --all.
+    Both commands operate on the Git rebase paused in the INVOKING worktree, from any
+    subdirectory (conflicts anywhere in that worktree are covered).
+    Side: other — the rebased history so far (index stage 2, git checkout --ours);
+    in a recreated merge, the current rebased HEAD side.
+    Each choice applies to the ENTIRE unresolved file: edits to parts of the file
+    outside the conflicting hunks are discarded. Already staged changes on other
+    paths are left to Git's normal rebase --continue behavior.
+    Because a side pick can overwrite hand edits to conflicted files, this is a
+    danger-tier action: interactively you must type "resolve"; scripts pass --force.
+    The rebase pauses again if a later commit conflicts; rerun with --all to repeat
+    the same choice automatically. To abort instead, run 'hug rba'.
 
 EXAMPLES:
-    hug rbc-other            # Resolve current conflicting commit with other (target) changes and continue
-    hug rbc-other --all      # Resolve all remaining conflicts with other changes
+    hug rbc-other --dry-run     # Preview the side and paths at the current stop
+    hug rbc-other               # Take the other side after typing "resolve"
+    hug rbc-other -f            # Take it non-interactively (scripts)
+    hug rbc-other --all -f      # Repeat the same side until the rebase completes
 
 SEE ALSO:
-    hug rbc-current  Pick the current (your) branch version
-    hug rbc          Standard rebase
+    hug rbc-current  Take the current side (the commit being replayed; stage 3)
+    hug rbc          Continue after resolving a conflict manually
+    hug rba          Abort the rebase
 EOF
 }
 
-# Parse common flags (--quiet, -h|--help)
-eval "$(parse_common_flags "$@")"
-
-# Parse custom flags
+# Consume the exact --all token BEFORE parse_common_flags: an unknown --all
+# would push the common parser into its fallback, where combined short
+# flags like -fq are never expanded (they reach the resolver unparsed).
 finish_all=false
+remaining=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --all)
     finish_all=true
-    shift
     ;;
-  *) error "Unknown option: $1. See 'hug rbc-other --help'." ;;
+  *)
+    remaining+=("$1")
+    ;;
   esac
+  shift
 done
+set -- ${remaining[@]+"${remaining[@]}"}
 
-check_git_repo
-abort_if_no_rebase_conflict
-strategy="other"
+# Parse common flags (--dry-run, -f|--force, -y|--yes, -q|--quiet, -h|--help)
+eval "$(parse_common_flags "$@")"
 
-if $finish_all; then
-  info "Resolving all remaining rebase conflicts with other (target branch) version."
-  rebase_finish_all "$strategy" ||
-    error "Failed to finish rebase automatically."
-
-  success "Rebase completed successfully (all conflicts resolved with other version)."
-  exit
+if [[ $# -gt 0 ]]; then
+  error "Unknown option: $1. See 'hug rbc-other --help'."
 fi
 
-info "Resolving 1 rebase conflicting commit with $strategy version."
-rebase_pick "$strategy" ||
-  error "Failed to resolve conflict."
+check_git_repo
+
+# One shared resolver owns state comparison, authorization, and continuation.
+rbc_resolve other "$finish_all" "${dry_run:-false}"

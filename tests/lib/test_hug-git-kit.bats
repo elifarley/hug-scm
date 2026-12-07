@@ -58,5 +58,5 @@ setup() {
 }
 
 @test "hug-git-kit: sources hug-git-rebase functions" {
-  declare -F rebase_pick >/dev/null
+  declare -F rbc_resolve >/dev/null
 }
