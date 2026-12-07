@@ -1,0 +1,197 @@
+# Rebase Conflict Sides and Linked Worktrees Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make `hug rbc-current` and `hug rbc-other` pick the documented side and report the actual result in primary and linked worktrees.
+
+**Architecture:** Keep both CLI commands as thin callers of one resolver. Share read-only worktree state detection with `hug rb`. At each supported stop, check out the selected side, stage its captured index entries, and continue only under the verified sequencer state.
+
+**Tech Stack:** Bash, Git sequencer and index commands, BATS, GNU Make, and VitePress Markdown.
+
+**Design:** [Reviewed spec](../specs/2026-12-07-rbc-side-semantics-and-linked-worktrees-design.md) · [Approved intent](../intents/2026-12-07-rbc-side-semantics-and-linked-worktrees-intent.md) · [elifarley/hug-scm#362](https://github.com/elifarley/hug-scm/issues/362)
+
+## Global constraints
+
+- Keep `rbc-current` on stage 3 (`--theirs`) and `rbc-other` on stage 2 (`--ours`). In ordinary replay, stage 3 is the replayed commit and stage 2 is the rebased history so far. In a recreated merge, stage 3 is the side being merged and stage 2 is the current rebased `HEAD` side.
+- Operate on the entire invoking worktree, even from a subdirectory. Use its Git state and exact unresolved paths. Apply-backend rebases use manual recovery. Standalone merge, cherry-pick, and `git am` states are ineligible.
+- Treat side selection as whole-file replacement. Confirm once per invocation (`resolve` interactively, `-f` or `HUG_FORCE=true` for scripts). `-y` alone returns exit 3. Preview is read-only. Confirmation, explicit preview, and errors stay visible under `--quiet`.
+- Preserve the editor, hooks, and todo actions. Resume the batch only at a verified later rebase conflict. Let an empty plain pick advance only when the saved policy permits dropping it. Leave deliberate pauses and failures available for manual recovery.
+- Use Make test targets. In this checkout `make test` runs unit and integration tests. The Bash and Python library targets cover the rest of the suite.
+
+## File responsibilities
+
+| File | Change |
+| --- | --- |
+| `git-config/lib/hug-git-rebase` | Read worktree-local state, share the `rb` guard’s path lookup, resolve exact paths, and manage continuation. |
+| `git-config/bin/git-rbc-current` and `git-config/bin/git-rbc-other` | Parse the flags, show help, and call the shared resolver with a fixed side. |
+| `git-config/bin/git-rb` | Offer side-pickers for a supported conflict and manual continuation for an apply-backend stop. |
+| `tests/lib/test_hug_git_rebase.bats` and `tests/lib/test_hug-git-kit.bats` | Verify worktree-local state, the existing guard, and the resolver export. |
+| `tests/unit/test_rbc_sides.bats` and `tests/unit/test_rb.bats` | Exercise real conflicts, safety, exit status, and guidance. |
+| `docs/commands/rebase.md`, `README.md`, and `git-config/lib/README.md` | Document the CLI and the shared rebase entry points. |
+
+---
+
+### Task 1: Read the stopped rebase in the invoking worktree
+
+**Files:** Modify `git-config/lib/hug-git-rebase` and `tests/lib/test_hug_git_rebase.bats`.
+
+**Interfaces:** `rebase_git_path root name` prints the absolute Git metadata path and propagates query failures. `rebase_read_stop root snapshot state_name` writes `git ls-files -u -z` to a caller-owned file and fills a caller-owned associative array. On success `state[kind]` is one of `replay`, `recreated-merge`, `manual-rebase`, `apply-rebase`, `am`, `merge`, `cherry-pick`, or `none`. For the merge backend it also returns `action`, `step`, `oid`, `orig_head`, `onto`, `verified_step`, and `drop_empty` when the corresponding state is available. The latter two fields default to `false`. Keep the no-argument interface of `rb_assert_no_rebase_in_progress`.
+
+- [ ] **Write a failing state test.** In the existing library fixture, commit `first.txt` and `nested/anchor` on `main`, branch `side-state` there, and commit different versions of `first.txt` on the two branches. Back on `main`, create the linked checkout with `hug wtc side-state -y` and record `linked=$(hug wtl --path-only side-state)`. Pause a real rebase in `"$linked/nested"`. Check exit 1 and conflict output. Assert that the reader returns the linked checkout’s stopped commit and that the primary checkout reports `none`:
+
+  ```bash
+  declare -A stop=()
+  rebase_read_stop "$linked" "$BATS_TEST_TMPDIR/unmerged" stop
+  [[ ${stop[kind]} == replay ]]
+  [[ ${stop[action]} == pick ]]
+  [[ ${stop[verified_step]} == true ]]
+  [[ ${stop[oid]} == "$(git -C "$linked" rev-parse REBASE_HEAD)" ]]
+  git -C "$linked" ls-files -u -z > "$BATS_TEST_TMPDIR/expected"
+  cmp "$BATS_TEST_TMPDIR/unmerged" "$BATS_TEST_TMPDIR/expected"
+  rebase_read_stop "$TEST_REPO" "$BATS_TEST_TMPDIR/unmerged" stop
+  [[ ${stop[kind]} == none && ! -s "$BATS_TEST_TMPDIR/unmerged" ]]
+  ```
+
+  Keep the existing start-guard cases for both backend directories. Also call the guard from the nested directory of the linked fixture. Run `make test-lib TEST_FILE=test_hug_git_rebase.bats` and verify that the new reader test fails because the function is absent.
+
+- [ ] **Share the metadata lookup.** Add this helper above the start guard. The guard obtains the root with `git rev-parse --show-toplevel` and retains both existing backend directory checks, including its current behavior for a standalone `git am` state. A metadata lookup failure blocks the operation before `rb` creates any backup.
+
+  ```bash
+  rebase_git_path() {
+    local root="$1" name="$2" path
+    path=$(git -C "$root" rev-parse --git-path "$name") || return
+    if [[ $path == /* ]]; then
+      printf '%s\n' "$path"
+    else
+      printf '%s/%s\n' "$root" "$path"
+    fi
+  }
+  ```
+
+- [ ] **Implement the stop reader.** Reset the output array and check the exit status of the NUL snapshot write. Resolve metadata through `rebase_git_path`. With `rebase-apply` present, the `rebasing` marker identifies an apply rebase, otherwise classify it as `am`. With neither backend, classify the worktree via `MERGE_HEAD` or `CHERRY_PICK_HEAD`, or as `none`. With merge-backend state, start at `manual-rebase`. Read the last nonblank, noncomment row of `done` and normalize `p/pick`, `r/reword`, `e/edit`, `s/squash`, `f/fixup`, and `m/merge`. Record `break` and `exec` for diagnostics. Verify decimal `msgnum`, the stopped SHA against `git rev-parse --verify --quiet 'REBASE_HEAD^{commit}'`, and the rebase’s `orig-head` and `onto`. A merge action also needs its local `MERGE_HEAD`. Verified replay metadata remains available with an empty unmerged snapshot for manual recovery, but only verified steps with unmerged entries qualify as `replay` or `recreated-merge`. Set `drop_empty=true` for a plain `pick` with `drop_redundant_commits` present and `keep_redundant_commits` absent. Treat absent stop markers as manual recovery and genuine query failures as errors.
+
+- [ ] **Verify and commit.** Run `make test-lib TEST_FILE=test_hug_git_rebase.bats` and `make test-unit TEST_FILE=test_rb.bats`. Stage the two files with `hug a` and commit with `hug c -F -`, using WHY/WHAT/HOW/IMPACT and the subject `refactor: read rebase stop state in the invoking worktree`.
+
+### Task 2: Resolve the selected side through one command path
+
+**Files:** Create `tests/unit/test_rbc_sides.bats`. Modify `git-config/lib/hug-git-rebase`, `git-config/bin/git-rbc-current`, `git-config/bin/git-rbc-other`, `tests/lib/test_hug-git-kit.bats`, and `git-config/lib/README.md`.
+
+**Interfaces:** Consume Task 1’s readers. Implement `rbc_resolve side all dry_run`, taking `current` or `other` and two Bash booleans. Use `rbc_select_entries snapshot stage paths_name modes_name oids_name` for parallel indexed arrays, `rbc_checkout_selection root checkout_flag paths_name` for worktree writes, and `rbc_publish_selection root packet_dir paths_name modes_name oids_name` for staging and verification. The resolver owns state comparison, authorization, and continuation. These functions share the existing Bash library and output helpers.
+
+- [ ] **Add failing linked-worktree tests.** In the new BATS file load `../test_helper`, use `TEST_REPO=$(create_test_repo)` and `cleanup_test_repo`, set `GIT_EDITOR=true`, unset inherited `HUG_FORCE` and `HUG_YES`, and disable Gum except for confirmation tests. Add `first.txt`, `second.txt`, `unrelated.txt`, and `nested/anchor` to a common commit. On `topic` make one commit per conflict file, each adding a separate nonconflicting file so stage 2 can still leave a nonempty commit. On `main` change both conflict files. Create the linked worktree for `topic` with `hug wtc topic -y` and capture `LINKED` with `hug wtl --path-only topic`. Run `git -C "$LINKED/nested" rebase main` and assert the first conflict is genuine. Use distinct base and topic contents.
+
+  ```bash
+  assert_plain_first_pick() {
+    local command="$1" expected="$2"
+    run hug -C "$LINKED/nested" "$command" -f
+    assert_failure 1
+    assert_output --partial "paused at the next conflict"
+    run git -C "$LINKED" show HEAD:first.txt
+    assert_success
+    assert_output "$expected"
+    run git -C "$LINKED" diff --name-only --diff-filter=U
+    assert_success
+    assert_output second.txt
+  }
+
+  assert_batch_pick() {
+    local command="$1" first="$2" second="$3" state_dir
+    run hug -C "$LINKED/nested" "$command" --all -f
+    assert_success
+    assert_output --partial "Rebase complete"
+    [[ "$(cat "$LINKED/first.txt")" == "$first" ]]
+    [[ "$(cat "$LINKED/second.txt")" == "$second" ]]
+    state_dir=$(git -C "$LINKED" rev-parse --git-path rebase-merge)
+    [[ ! -d "$state_dir" ]]
+    [[ "$(git -C "$LINKED" symbolic-ref --short HEAD)" == topic ]]
+  }
+  ```
+
+  Call each helper from a fresh test for each command, and assert both nonconflicting files in the batch result. Add a primary-checkout case where a clean replay edits one hunk and a later replay conflicts in another hunk of the same file. Assert that stage 2 includes the earlier replay. Run `make test-unit TEST_FILE=test_rbc_sides.bats` and expect linked cases to hit the old no-rebase guard.
+
+- [ ] **Add preview, confirmation, and isolation tests.** Compare HEAD, full staged and unmerged records, raw conflict file contents, and the sequencer’s step and paused ref before and after each rejected or previewed call. This snapshot helper uses the explicit paused ref so it works for either a rebase or the sibling merge:
+
+  ```bash
+  snapshot_conflict() {
+    local root="$1" name="$2" paused_ref="$3"
+    git -C "$root" rev-parse HEAD "$paused_ref"
+    git -C "$root" ls-files --stage -z | git -C "$root" hash-object --stdin
+    git -C "$root" hash-object --no-filters -- "$name"
+  }
+  ```
+
+  For plain and batch invocations exercise `--dry-run --quiet` and assert the file and side are displayed with identical snapshots. Then exercise `-y --quiet` and require exit 3 and `requires --force`. Set up Gum mock with `HUG_TEST_GUM_INPUT=cancel` for a declined typed prompt. Use `resolve` for the successful prompt and verify batch completion. For isolation, branch `merge-side` at the common base, change `first.txt` there, and merge it into the divergent `main` while `topic` is paused in its worktree. Run both side-pickers on `main` and compare both repositories’ snapshots using `MERGE_HEAD` and `REBASE_HEAD` respectively. Assert that the paused rebase and unrelated merge are untouched.
+
+- [ ] **Plan each stop before writing.** Capture successful `ls-files -u -z` output in invocation-local temporary storage. Read records with `IFS= read -r -d ''`, remove the first tab separator, and group the ordered entries by exact path. Use indexed arrays so path values are never array expressions. A slot has one requested mode and object, or an empty mode to indicate a missing stage. Accepted modes are `100644`, `100755`, and `120000`. A Git index entry for a submodule or a missing stage requires manual resolution. In a preview include blocked paths without writing. The file format boundary is:
+
+  ```bash
+  fields=${record%%$'\t'*}
+  path=${record#*$'\t'}
+  IFS=' ' read -r mode oid stage extra <<< "$fields"
+  ```
+
+  Validate the tab and metadata fields and the expected object ID width. For preview and prompts quote filenames with `printf '%q'`. Make `--all` explicit about repeating the same Git stage across later stop types. Render explicit previews and required confirmation details even if ordinary chatter is suppressed. For actual mutations call `prompt_confirm_danger resolve "Taking a side can overwrite edits to conflicted files"` once. Immediately before checkout, compare the worktree-local stopped step and unresolved entries against the captured state. Use an invocation-local temporary directory and ensure all temporary files are cleaned on exit.
+
+- [ ] **Check out and stage the recorded entries.** Invoke Git from the root with literal pathspec handling, the `checkout` subcommand, the selected side flag, the option separator, and exactly one quoted path. Stop at the first Git checkout error and report its path. Leave unmerged stages available for retry. In the resolver re-read and compare the stop and full NUL snapshot after checkout and before staging. Prepare the complete packet before starting the single index write:
+
+  ```bash
+  for i in "${!paths[@]}"; do
+    oid=${oids[i]}
+    printf -v zero '%0*d' "${#oid}" 0
+    printf '0 %s\t%s\0' "$zero" "${paths[i]}"
+    printf '%s %s\t%s\0' "${modes[i]}" "$oid" "${paths[i]}"
+  done > "$packet"
+  git -C "$root" update-index -z --index-info < "$packet"
+  ```
+
+  Check the packet write and Git status. For each resolved file compare `git --literal-pathspecs -C "$root" ls-files --stage -z -- "$path"` with `printf '%s %s 0\t%s\0' "$mode" "$oid" "$path"`. Use files and `cmp -s` for byte-for-byte comparisons. Verify there are no unmerged entries before continuing. On a staging or verification failure, report the failed path or index batch and leave the rebase paused with Git’s diagnostics.
+
+- [ ] **Continue and classify the result.** For ordinary replay run `git -C "$root" diff --cached --quiet --no-ext-diff --ignore-submodules=none HEAD --`. Interpret 0 as empty, 1 as a staged change, and other codes as errors. An empty plain pick proceeds only with the saved drop policy. For a verified empty pick that needs input, print the choices to edit and stage, keep with `git commit --allow-empty -C REBASE_HEAD` followed by `hug rbc`, or explicitly skip with `hug rbs`. When called again after an empty stop, give the same recovery choices. An empty tree diff at a recreated merge still takes the normal continuation path.
+
+  Run `git -C "$root" rebase --continue` and capture the exit status. Re-read the stop, snapshot and rebase origin/destination. A successful Git return with no rebase state and no unresolved paths is complete. A confirmed later conflict has the same `orig-head` and `onto`, an increased decimal `msgnum`, matching `stopped-sha` and `REBASE_HEAD`, and an eligible todo action with unresolved paths. A later step may reuse the same OID. In plain mode print `Resolved the current conflict. Rebase paused at the next conflict.` and return Git’s nonzero status. In batch mode repeat the same Git side from preflight. On a deliberate `edit` or `break` pause, return Git’s status for plain mode or 1 for an incomplete batch. A failure, nested operation, or unresolved files after the rebase ends leaves the state for manual recovery and returns nonzero. Only report completion on the verified completion path.
+
+- [ ] **Wire both commands.** Keep `--search-meta` and common help before repo checks. Keep common flags and parse `--all` in the existing custom loop. After `check_git_repo` delegate once:
+
+  ```bash
+  rbc_resolve current "$finish_all" "${dry_run:-false}"
+  ```
+
+  Pass `other` for `git-rbc-other`. Remove the old `abort_if_no_rebase_conflict`, `rebase_pick`, and `rebase_finish_all` only after both callers use the resolver. Replace the export assertion in `test_hug-git-kit.bats` with `declare -F rbc_resolve`. Update the library reference to describe `rebase_read_stop` and `rbc_resolve`.
+
+- [ ] **Pin alternate stops and failure paths.** Build these variations on independent fixture repositories.
+
+  | Case | Fixture and assertions |
+  | --- | --- |
+  | Exact index and unusual path | Use `$'file [x],\tname\nnext.txt'` as the first conflict, set stage 3 executable, and configure `sed 's/^topic:/normalized:/'` as a clean filter in fixture-local Git config with a corresponding `info/attributes` entry after the rebase pauses. Capture stage 3 and an unrelated staged entry. Assert stage 0 preserves the chosen mode and OID and the unrelated entry. Git may stop for unstaged filter changes after exact staging. |
+  | Missing stage | On `topic` delete a path which `main` edits. At the modify/delete stop, `rbc-current -f` should identify the missing stage. Compare snapshots and HEAD before and after. |
+  | Failing checkout or index update | Resolve the actual Git path with `type -P git`, then insert a fixture-local shim first in `PATH`. Delegate all other calls and return 1 before writing for the specific checkout or index publication call. Require the initial unmerged snapshot and pending HEAD, and check that continuation was never called. Run separate cases for both failure steps. |
+  | Editor failure | Use `GIT_EDITOR=false` for `rbc-current --all -f`. Assert that the first selection is staged, the step and HEAD remain pending, and the second stop was not handled. |
+  | Deliberate pause | Use a sequence editor that inserts `break` after the first pick. Run the batch at the first conflict. Assert that it reports an incomplete batch with the first resolution committed and the remaining todo available. |
+  | Nested conflict | With `--reschedule-failed-exec` insert `exec git merge --no-edit merge-side` after the first pick. Make that merge conflict on a separate file. Assert the batch preserves `MERGE_HEAD` and the nested unresolved file. |
+  | Empty pick | Use a one-file feature commit with no nonconflicting change, then select stage 2. With drop policy, assert completion without a new empty commit. With keep and stop, assert the state remains paused with no staged diff and the verified keep and skip guidance. Use `--empty=ask` where Git lacks the `stop` spelling. |
+  | Backend refusal | Start a real `git rebase --apply` conflict and check manual `hug rbc` guidance. In a fresh repo, apply `git format-patch -1 --stdout topic` to divergent `main` using `git am`, assert it fails, and verify the side-pickers leave the mail state untouched without suggesting `hug rbc`. |
+  | Recreated merge | Give `topic` and `merge-side` different versions of a file, merge and resolve once on `topic`, then advance `main` independently. Start `git rebase --rebase-merges main`. At the recreated merge record `HEAD` and `MERGE_HEAD`, select a side, and assert the contextual banner, chosen file contents, and both parents of the resulting commit. |
+
+- [ ] **Verify and commit.** Run `make test-unit TEST_FILE=test_rbc_sides.bats`, `make test-lib TEST_FILE=test_hug_git_rebase.bats`, and `make test-lib TEST_FILE=test_hug-git-kit.bats`. Commit the task files together with `hug a` and `hug c -F -` under `fix: resolve rebase conflicts in the invoking worktree`.
+
+### Task 3: Align help, conflict guidance, and the command reference
+
+**Files:** Modify `git-config/bin/git-rb`, both side-picker scripts, `tests/unit/test_rb.bats`, `tests/unit/test_rbc_sides.bats`, `docs/commands/rebase.md`, and `README.md`.
+
+**Interfaces:** Consume `rebase_read_stop` for `rb` and reuse the resolver’s side descriptions. Keep `rb`’s existing setup, authorization, Git exit code, and backup hint.
+
+- [ ] **Write failing guidance tests.** Extend the existing `rb` conflict test to assert `rbc-current`, `--theirs`, `rbc-other`, `--ours`, and `hug rbc`. Repeat its divergent fixture with `git config --local rebase.backend apply` and require manual guidance without side-pickers. Add a failure before replay with a fixture Git shim returning an error for `git rebase <target>`. Require the real error and verify the guidance omits actions that require active rebase state. In `test_rbc_sides.bats` run both `--help` and `--search-meta` from `"$BATS_TEST_TMPDIR"` outside a repo. Verify both Git flags are explained by help, along with the `--force` requirement. Run both targeted unit files and check the new expectations fail against the previous wording.
+
+- [ ] **Update the command guidance and help.** Use the reader on the nonzero `rb` branch. At a verified replay, print `hug rbc-current` for the replayed commit (`--theirs`) and `hug rbc-other` for rebased history so far (`--ours`). At a verified recreated merge, use the matching merge sides. Give `hug rbc` and `hug rba` guidance for an active rebase, and give stage-and-continue guidance for an apply rebase. Preserve Git’s error on a generic failure. Both side-picker banners and their help use the same mapping. Document `--all` as repeating an index stage, `--dry-run` as a current-stop preview, `--quiet` as progress suppression, and `--force` as the explicit script authorization.
+
+- [ ] **Update the command reference.** In `docs/commands/rebase.md` explain whole-file replacement, worktree-wide scope from a subdirectory, the merge-backend boundary, eligibility and pause behavior, and how scripts pass `-f`. Explain both stop types and use examples such as `hug rbc-current --dry-run` and `hug rbc-other --all -f`. Add the two names and one-line side descriptions to the README rebase command list, with a link to the rebase reference for authorization and recovery.
+
+- [ ] **Run final validation.** Re-run focused unit and Bash library tests through Make. Then run `make sanitize-check`, `make test`, `make test-lib`, `make test-lib-py`, and `make docs-build`. Read each result and run `git diff --check`. Exercise the sequencer fixtures on a newer Git installation when available, using the same Make targets and a separate executable on PATH.
+
+- [ ] **Commit.** Stage the Task 3 files with `hug a`, use `hug c -F -` under `docs: explain rebase side selection and recovery`, then verify the worktree status and commit contents.
+
+## Evidence and verification boundary
+
+The design and review used Git 2.43 scratch repositories. Both side choices worked across two conflicts in a SHA-256 linked worktree with a subdirectory invocation, an unusual filename, and an executable mode change. A clean filter changed the staged blob after checkout and add. Direct index staging preserved the recorded object. Failed editor and failed exec cases produced distinct sequencer states. Native continuation dropped an empty conflict resolution even under keep and ask on Git 2.43. The manual empty commit command preserved the commit message and empty diff.
+
+The implementation still needs to verify the BATS fixture wiring, actual CLI behavior, and sequencer markers across supported Git versions. Use worktree-local metadata for classification and leave unfamiliar states available for manual recovery.
