@@ -802,8 +802,10 @@ _rbc_paths_guidance() {
 }
 
 # Render the full pasteable staging command for a paths array. The command
-# unsets the ambient GIT_*PATHSPECS knobs (env -u, not VAR=0: on git 2.43
-# those booleans are presence-based, so VAR=0 would still enable them):
+# unsets the ambient GIT_*PATHSPECS knobs (env -u, not VAR=0: boolean
+# parsing of VAR=0 differs across git builds — some 2.43 builds honor it
+# as false, others treat any value as enabled — so unset is the only form
+# that pins the knobs on every version):
 # an ambient GIT_LITERAL_PATHSPECS=1 makes git treat :(top,literal) as a
 # literal filename (exit 128), and GIT_ICASE_PATHSPECS=1 widens the match
 # so a sibling-cased decoy (FiLe.txt) rides into the staged set — both
