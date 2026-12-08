@@ -433,6 +433,18 @@ snapshot_conflict() {
   assert_failure
   assert_output --partial "Unknown option"
 
+  # A RECOGNIZED flag after `--` must also be rejected BY NAME: re-parsing
+  # post-`--` tokens through parse_common_flags would let `-f` authorize
+  # danger-tier force without the typed confirmation (pass-2 red-team
+  # live-probed this against the first boundary fix).
+  run hug -C "$LINKED/nested" rbc-current -f -- -f
+  assert_failure
+  assert_output --partial "Unknown option: -f"
+  run hug -C "$LINKED/nested" rbc-other -f -- --dry-run
+  assert_failure
+  # The first leftover is named (getopt semantics: -f is the first operand).
+  assert_output --partial "Unknown option: -f"
+
   # Nothing was resolved by any of the misfires.
   after=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
   [[ "$before" == "$after" ]]
@@ -1920,6 +1932,14 @@ _fixture_edit_after_conflict() {
 
   [[ "$(cat "$(git rev-parse --git-path rebase-merge)/amend")" == "$amend_before" ]]
   [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+
+  # The routing is side-independent: the OTHER picker at the same pause
+  # reports the deliberate pause too (state-matrix cell edit-pause × other).
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "paused deliberately"
+  assert_output --partial "edit action"
+  refute_output --partial "staged tree at this stop is EMPTY"
 }
 
 # -----------------------------------------------------------------------------
@@ -2320,6 +2340,32 @@ _fixture_one_file_conflict() { # $@ = extra rebase arguments for the caller
   refute_output --partial "Resolving"
   refute_output --partial "Rebase complete"
   git cherry-pick --abort 2> /dev/null || true
+}
+
+@test "matrix/standalone: a merge conflict refuses both pickers with the standalone diagnostic" {
+  _fixture_std_history
+  # Merge topic's FIRST commit into main: first.txt diverged on both sides
+  # (second.txt is not in topic~1, so the conflict is single-file) — a
+  # genuine standalone merge conflict (MERGE_HEAD present, no rebase state).
+  git checkout -q main
+  run git merge --no-edit "$(git rev-parse topic~1)"
+  [[ "$status" -ne 0 ]]
+  [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "first.txt" ]]
+
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "standalone 'merge'"
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "standalone 'merge'"
+
+  # The merge state is untouched for manual resolution.
+  [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
+  [[ -n "$(git ls-files -u -s -- first.txt)" ]]
+  refute_output --partial "Resolving"
+  refute_output --partial "Rebase complete"
+  git merge --abort 2> /dev/null || true
 }
 
 @test "matrix/standalone: a revert conflict refuses both pickers with the standalone diagnostic" {

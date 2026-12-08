@@ -497,6 +497,22 @@ _stop_fixture_repo() {
   [[ ${#cpaths[@]} -eq 1 && ${cpaths[0]} == $'p\xc3' ]]
 }
 
+@test "rbc_select_entries: a nonempty snapshot that yields no paths is an operational error" {
+  # The fail-closed guard backstops the read loop's documented blind spot:
+  # `read -d ''` drops a final record lacking its trailing NUL, so a
+  # nonempty snapshot can yield zero paths. The guard must refuse (never
+  # silently proceed with an empty resolution set).
+  local snap="$BATS_TEST_TMPDIR/truncated-snapshot"
+  local oid=0123456789012345678901234567890123456789
+  printf '100644 %s 3\tfirst.txt' "$oid" > "$snap"
+
+  declare -a paths=() modes=() oids=()
+  run rbc_select_entries "$snap" 1 40 paths modes oids
+  assert_failure
+  assert_output --partial "no paths recovered"
+  [[ ${#paths[@]} -eq 0 ]]
+}
+
 @test "rbc_resolve: an rc 2 without the advanced signal breaks the loop (no native-2 re-entry)" {
   # The batch loop must repeat ONLY on the resolver's explicit advanced
   # signal, never on a raw rc 2: a NATIVE exit status 2 from any other
