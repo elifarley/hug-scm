@@ -165,6 +165,8 @@ Hug Commands
 │   ├── rb           # Rebase onto
 │   ├── rbi          # Interactive rebase
 │   ├── rbc          # Rebase continue
+│   ├── rbc-current  # Side pick: current (stage 3, --theirs)
+│   ├── rbc-other    # Side pick: other (stage 2, --ours)
 │   ├── rba          # Rebase abort
 │   └── rbs          # Rebase skip
 ├── m* (Merge: Integrate)

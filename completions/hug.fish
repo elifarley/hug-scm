@@ -116,7 +116,7 @@ end
 
 # List of all top-level Hug commands (unique from reference, alias-based + custom).
 # Note: wips has no hyphen (treated as single token for alias).
-set -l hug_tops alias l ll lla la llf llfp llfs lf lc lcr lau ld lp lo lol fblame fb fcon fa fborn a aa ai ap us usa untrack back undo rollback rewind squash restore files wip wips unwip get ca cmod cmoda cii cim o cc caa sls slc slu sla slk sli s ss su sw sx sh shp shc shf t tc ta ts tr tm tma tpush tpull tpullf tdel tdelr tco twc twp b bs bl bll bla blr bc br bdel bdelf bdelr bwc bwp bwnc bwm bwnm bpush rb rbi rbc rba rbs m mff mkeep ma bpull bpullr pullall type dump remote2ssh h w c statusbase hughelp log-outgoing
+set -l hug_tops alias l ll lla la llf llfp llfs lf lc lcr lau ld lp lo lol fblame fb fcon fa fborn a aa ai ap us usa untrack back undo rollback rewind squash restore files wip wips unwip get ca cmod cmoda cii cim o cc caa sls slc slu sla slk sli s ss su sw sx sh shp shc shf t tc ta ts tr tm tma tpush tpull tpullf tdel tdelr tco twc twp b bs bl bll bla blr bc br bdel bdelf bdelr bwc bwp bwnc bwm bwnm bpush rb rbi rbc rbc-current rbc-other rba rbs m mff mkeep ma bpull bpullr pullall type dump remote2ssh h w c statusbase hughelp log-outgoing
 
 # Top-level completions: Custom Hug commands + standard Git subcommands.
 # Trigger ONLY if no subcommand seen (after 'hug ' only).
@@ -335,6 +335,14 @@ complete -c hug -n '__fish_seen_subcommand_from rbi' -a "$common_rebase_opts" -d
 complete -c hug -n '__fish_seen_subcommand_from rbi' -a "(__hug_complete_refs)" -d "Commit"
 # rbc/rba/rbs: No args
 complete -c hug -n '__fish_seen_subcommand_from rbc rba rbs' -f
+
+# rbc-current/rbc-other: danger-tier side pickers (flags only, no paths)
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l all -d 'Repeat the same side at every later conflict'
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l dry-run -d 'Preview the current stop (read-only)'
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l quiet -d 'Suppress progress; previews and errors stay visible'
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l yes -d 'NOT sufficient (danger tier): exits 3; use --force'
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l force -d 'Explicit script authorization'
+complete -c hug -n '__fish_seen_subcommand_from rbc-current rbc-other' -l help -d 'Show help'
 
 # Merge (m*)
 complete -c hug -n '__fish_seen_subcommand_from m mff mkeep' -a "$common_merge_opts" -d "Merge options"
