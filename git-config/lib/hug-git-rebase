@@ -226,7 +226,14 @@ rb_report_outcome() {
         warn "    ${label}  # $(rbc_side_description "$side")"
       done
     fi
-    warn "  Or resolve the conflicts manually, stage them with 'hug a', then run 'hug rbc' to continue."
+    warn "  Or resolve the conflicts manually, stage exactly the resolved files, then run 'hug rbc' to continue:"
+    # Stage-and-continue guidance names the EXACT conflicted paths: bare
+    # 'hug a' would invite staging unrelated edits. 'hug a -- <paths>'
+    # forwards verbatim to `git add` (hug a accepts pathspecs), and the
+    # list is %q-quoted so spaces and odd bytes survive copy-paste.
+    local -a conflicted=()
+    _rbc_snapshot_paths "$snapshot" conflicted
+    warn "    hug a -- $(_rbc_paths_guidance conflicted)"
     warn "  Or abort the rebase with 'hug rba'."
     if [[ -n "$backup_name" ]]; then
       tip "Backup available at: $backup_name"
@@ -240,7 +247,10 @@ rb_report_outcome() {
   if [[ "$stop_kind" == apply-rebase ]]; then
     warn "Rebase paused due to conflict (apply backend)."
     warn "  Side selection does not support the apply backend: resolve the conflicts by editing the files,"
-    warn "  stage them with 'hug a', then run 'hug rbc' to continue."
+    warn "  stage exactly the resolved files, then run 'hug rbc' to continue:"
+    local -a conflicted=()
+    _rbc_snapshot_paths "$snapshot" conflicted
+    warn "    hug a -- $(_rbc_paths_guidance conflicted)"
     warn "  Or abort the rebase with 'hug rba'."
     if [[ -n "$backup_name" ]]; then
       tip "Backup available at: $backup_name"
@@ -282,7 +292,14 @@ rb_report_outcome() {
     rm -rf -- "$tmp_dir"
     return 1
   fi
-  if [[ "$stop_kind" == none ]]; then
+  if [[ "$stop_kind" == merge || "$stop_kind" == cherry-pick || "$stop_kind" == revert ]]; then
+    # Git refused to START the rebase because a standalone operation is
+    # paused (unmerged index, no rebase state) — this branch is only
+    # reachable with a nonzero rebase_status (the status-0 case returned
+    # above). Say so, in rbc_resolve's standalone wording family, instead
+    # of pretending a rebase "stopped" in an exotic state.
+    warn "Git refused to start the rebase: a standalone '$stop_kind' conflict is paused here, not a rebase. Resolve it manually and finish the operation with the matching Git command. Run 'git status' to inspect it."
+  elif [[ "$stop_kind" == none ]]; then
     warn "The rebase failed before pausing at a conflict; no rebase state is active. See the Git error above."
   else
     warn "The rebase stopped in a state Hug does not guide (kind: $stop_kind). Run 'git status' to inspect it and recover manually."
@@ -442,6 +459,16 @@ _rb_read_merge_backend_stop() {
 
   # --- step identity ---
   __rb_stop[step]=$(_rb_read_meta_value "$merge_dir/msgnum")
+  # CANONICALIZE a padded decimal step ("08") to its numeric value at
+  # capture: the step-increase gates compare with `-gt`, and bash
+  # arithmetic treats a leading zero as OCTAL — `[[ 9 -gt 08 ]]` is an
+  # arithmetic ERROR (evaluates false), silently voiding the
+  # verified-later-stop classification. 10#-forcing keeps the value decimal
+  # for both comparisons and printing; the regex gate keeps non-numeric
+  # garbage untouched (it fails verification below).
+  if [[ "${__rb_stop[step]}" =~ ^[0-9]+$ ]]; then
+    __rb_stop[step]=$((10#${__rb_stop[step]}))
+  fi
   local step=${__rb_stop[step]}
   local stopped=""
   stopped=$(_rb_read_meta_value "$merge_dir/stopped-sha")
@@ -736,6 +763,41 @@ rbc_side_description() {
   esac
 }
 
+# Distinct paths in an unmerged-index snapshot, first-appearance order, into
+# the caller-named INDEXED array (guidance lists only — no mode/oid
+# validation). LC_ALL=C on the record read: these carry PATH BYTES, and
+# bash `read` drops records ending in an invalid-UTF-8 byte under UTF-8
+# locales (byte-safety — see rbc_select_entries).
+_rbc_snapshot_paths() {
+  local snapshot="$1"
+  local -n __rbc_sp_paths="$2"
+  __rbc_sp_paths=()
+  local -A seen=()
+  local record path
+  local LC_ALL=C
+  while IFS= LC_ALL=C read -r -d '' record; do
+    path=${record#*$'\t'}
+    if [[ -z "$path" || "$path" == "$record" || -n "${seen[$path]+x}" ]]; then
+      continue
+    fi
+    seen[$path]=1
+    __rbc_sp_paths+=("$path")
+  done < "$snapshot"
+  return 0
+}
+
+# Render a %q-quoted, space-joined copy of a paths array (one line of
+# guidance text — odd bytes, spaces, and metacharacters survive copy-paste).
+_rbc_paths_guidance() {
+  local -n __rbc_pg_paths="$1"
+  local -a quoted=()
+  local p
+  for p in ${__rbc_pg_paths[@]+"${__rbc_pg_paths[@]}"}; do
+    quoted+=("$(printf '%q' "$p")")
+  done
+  printf '%s' "${quoted[*]}"
+}
+
 # Group the snapshot's ordered unmerged records by exact path and fill three
 # caller-named INDEXED arrays: one slot per distinct path (first-appearance
 # order), holding the requested stage's mode and object — or an empty mode
@@ -764,7 +826,14 @@ rbc_select_entries() {
 
   local -A __rbc_se_slot=()
   local record fields path mode oid record_stage extra slot
-  while IFS= read -r -d '' record; do
+  # LC_ALL=C for the whole parse (PROBED, bash 5.2.21): under a UTF-8
+  # locale, `read` DROPS a record whose path ends in an invalid-UTF-8 byte
+  # (e.g. a trailing 0xc3) — silently, with rc 0. A dropped record would
+  # make a dry-run omit a REAL conflict (fail-open), so the parser must be
+  # byte-safe: git index paths are arbitrary bytes. Nothing in this loop
+  # needs locale behavior (ASCII field splits, byte-preserving appends).
+  local LC_ALL=C
+  while IFS= LC_ALL=C read -r -d '' record; do
     fields=${record%%$'\t'*}
     path=${record#*$'\t'}
     if [[ "$fields" == "$record" || -z "$path" ]]; then
@@ -793,6 +862,15 @@ rbc_select_entries() {
       __rbc_se_oids[$slot]=$oid
     fi
   done < "$snapshot"
+  # REJECTION GUARD (fail closed): every record's path gets a slot in EVERY
+  # stage query (slots are per-path, whatever the requested stage), so a
+  # nonempty snapshot must always yield at least one path. Zero paths from
+  # a nonempty snapshot means the parse DROPPED records (e.g. a future
+  # locale regression) — an operational error, never a silently empty plan.
+  if [[ -s "$snapshot" && ${#__rbc_se_paths[@]} -eq 0 ]]; then
+    printf "Error: The unmerged index snapshot could not be parsed (no paths recovered). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
   return 0
 }
 
@@ -820,7 +898,10 @@ _rbc_tree_entry() {
   if ! rebase_pathspec_git --literal-pathspecs ls-tree --full-tree -z "$commit" -- "$path" > "$tmp_file"; then
     return 1
   fi
-  while IFS= read -r -d '' record; do
+  # LC_ALL=C on the record read: ls-tree records carry PATH BYTES, and bash
+  # `read` drops records ending in an invalid-UTF-8 byte under UTF-8 locales
+  # (byte-safety — see rbc_select_entries).
+  while IFS= LC_ALL=C read -r -d '' record; do
     fields=${record%%$'\t'*}
     entry_path=${record#*$'\t'}
     if [[ "$entry_path" != "$path" ]]; then
@@ -926,6 +1007,26 @@ rbc_check_index_collisions() {
   local tmp_dir="$2"
   local -n __rbc_ic_blocked="$3"
 
+  # CAPABILITY PROBE BEFORE TRUST (fail closed): the join below relies on
+  # `awk -v RS='\0'` enumerating NUL-delimited records. Busybox-class awk
+  # builds stop at the first NUL byte and yield only the FIRST record per
+  # file — the join would then silently MISS collisions (fail-open on a
+  # safety guard). Probe the capability once per invocation (cached in
+  # _RBC_AWK_NUL_OK; the probe forks once) and refuse the stop with the
+  # operational diagnostic when awk cannot do the job — the same treatment
+  # a missing awk gets.
+  if [[ "${_RBC_AWK_NUL_OK:-unset}" == "unset" ]]; then
+    if printf 'a\0b\0' | awk -v RS='\0' 'END{exit (NR==2)?0:1}' >/dev/null 2>&1; then
+      _RBC_AWK_NUL_OK=true
+    else
+      _RBC_AWK_NUL_OK=false
+    fi
+  fi
+  if [[ "${_RBC_AWK_NUL_OK:-}" != true ]]; then
+    printf "Error: Cannot run the collision join (the installed awk cannot split NUL-delimited records, so directory/file collisions could be missed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+
   local list="$tmp_dir/full-index"
   if ! rebase_pathspec_git ls-files --full-name --stage -z -- ':(top)' > "$list"; then
     printf "Error: Cannot read the full index for the collision check (git ls-files failed). Run 'git status' to inspect the repository.\n" >&2
@@ -993,9 +1094,12 @@ rbc_check_index_collisions() {
   fi
 
   # One collision reason per selected path (either direction wins first).
+  # LC_ALL=C on the record reads: these carry PATH BYTES, and bash `read`
+  # drops records ending in an invalid-UTF-8 byte under UTF-8 locales
+  # (byte-safety — see rbc_select_entries).
   local -A reported=()
   local spath ipath
-  while IFS= read -r -d '' spath && IFS= read -r -d '' ipath; do
+  while IFS= LC_ALL=C read -r -d '' spath && IFS= LC_ALL=C read -r -d '' ipath; do
     if [[ -n "${reported[$spath]+x}" ]]; then continue; fi
     reported[$spath]=1
     __rbc_ic_blocked+=("$spath"$'\t'"the index also holds the related path $(printf '%q' "$ipath") across a directory/file boundary")
@@ -1053,15 +1157,26 @@ _rbc_fs_path_block() {
 # Callers compare two captures with cmp -s to detect concurrent changes.
 _rbc_stop_identity() {
   local -n __rbc_id="$1"
-  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
-    "${__rbc_id[kind]:-}" \
-    "${__rbc_id[action]:-}" \
-    "${__rbc_id[step]:-}" \
-    "${__rbc_id[oid]:-}" \
-    "${__rbc_id[orig_head]:-}" \
-    "${__rbc_id[onto]:-}" \
-    "${__rbc_id[head]:-}" \
-    "${__rbc_id[merge_head]:-}"
+  printf '%s\n' "${__rbc_id[kind]:-}"
+  _rbc_stop_input_identity "$1"
+}
+
+# The input-ID half of the stop identity: every field the input-commit
+# verification reads (action, step, stopped OID, origin/destination, HEAD,
+# merge input). kind is deliberately EXCLUDED — staging empties the
+# unmerged snapshot, which legitimately downgrades kind at the
+# post-publication checkpoint (manual-rebase), while every input ID must
+# still match.
+_rbc_stop_input_identity() {
+  local -n __rbc_ii="$1"
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    "${__rbc_ii[action]:-}" \
+    "${__rbc_ii[step]:-}" \
+    "${__rbc_ii[oid]:-}" \
+    "${__rbc_ii[orig_head]:-}" \
+    "${__rbc_ii[onto]:-}" \
+    "${__rbc_ii[head]:-}" \
+    "${__rbc_ii[merge_head]:-}"
 }
 
 # Render the stop plan (side + paths + blocked paths + --all scope). All of
@@ -1280,9 +1395,23 @@ _rbc_report_pending_stop_resolution() {
     # pending empty recreated merge the reader has already downgraded kind
     # to manual-rebase (the unmerged snapshot emptied), and generic
     # continuation guidance here is the silent-merge-drop hazard.
-    if [[ "${__rbc_pp[kind]}" == recreated-merge \
-      || "${__rbc_pp[action]}" == merge \
-      || "${__rbc_pp[action]}" == pick ]]; then
+    if [[ "${__rbc_pp[kind]}" == recreated-merge || "${__rbc_pp[action]}" == merge ]]; then
+      # GATE THE MERGE FORM ON MERGE_HEAD: the keep command consumes
+      # MERGE_HEAD, so an absent marker means the user already committed
+      # the merge manually between invocations — the both-parents keep
+      # command would create a SECOND empty commit there. Plain
+      # continuation is all that remains.
+      local mh_path=""
+      if ! mh_path=$(rebase_git_path MERGE_HEAD); then
+        printf "Error: Cannot read Git metadata (MERGE_HEAD lookup failed). Run 'git status' to inspect the repository.\n" >&2
+        return 1
+      fi
+      if [[ -e "$mh_path" ]]; then
+        _rbc_render_empty_recovery "${__rbc_pp[kind]}" "${__rbc_pp[action]}" "$merge_dir"
+      else
+        printf 'The recreated merge appears already committed (MERGE_HEAD is gone). Run '\''hug rbc'\'' to let Git continue.\n' >&2
+      fi
+    elif [[ "${__rbc_pp[action]}" == pick ]]; then
       _rbc_render_empty_recovery "${__rbc_pp[kind]}" "${__rbc_pp[action]}" "$merge_dir"
     else
       # A non-pick, non-merge replay action (reword/squash/fixup) has no
@@ -1338,11 +1467,16 @@ rbc_preflight_side() {
   local side="$1" snapshot="$2" oid_width="$3"
   local -n __rbc_pf_stop="$4"
   local tmp_dir="$5"
-  local -n __rbc_pf_paths="$6"
-  local -n __rbc_pf_modes="$7"
-  local -n __rbc_pf_oids="$8"
-  local -n __rbc_pf_blocked="$9"
-  local -n __rbc_pf_root="${10}"
+  # CAPTURE THE CALLER'S NAMES (do not re-derive them): every helper below
+  # takes output NAMES as arguments, and the helpers must write through the
+  # caller-supplied names — not literal ones that only resolve correctly
+  # when the caller happens to use the same names in dynamic scope.
+  local paths_name="$6" modes_name="$7" oids_name="$8" blocked_name="$9" root_name="${10}"
+  local -n __rbc_pf_paths="$paths_name"
+  local -n __rbc_pf_modes="$modes_name"
+  local -n __rbc_pf_oids="$oids_name"
+  local -n __rbc_pf_blocked="$blocked_name"
+  local -n __rbc_pf_root="$root_name"
 
   local stage
   case "$side" in
@@ -1380,8 +1514,16 @@ rbc_preflight_side() {
     fi
     if ((parent_words - 1 == 1)); then
       # A root commit (zero parents) keeps base_oid EMPTY: stage 1 must be
-      # absent, matching only an absent base entry.
-      base_oid=$(git rev-parse --verify --quiet "${__rbc_pf_stop[oid]}^") || base_oid=""
+      # absent, matching only an absent base entry. A FAILED lookup is NOT
+      # absence: rev-list just proved the parent exists, so treat the
+      # failure as the operational error it is — an empty base would
+      # silently compare stage 1 against "no entry" and misreport the stop.
+      local base_status=0
+      base_oid=$(git rev-parse --verify --quiet "${__rbc_pf_stop[oid]}^") || base_status=$?
+      if ((base_status != 0)); then
+        printf "Error: Cannot read the replayed commit's base commit (git rev-parse failed). Run 'git status' to inspect the repository.\n" >&2
+        return 1
+      fi
     fi
   fi
 
@@ -1390,23 +1532,24 @@ rbc_preflight_side() {
   if ! rbc_select_entries "$snapshot" "$stage" "$oid_width" sel_paths sel_modes sel_oids; then
     return 1
   fi
-  # 'paths/modes/oids' (the CALLER's arrays, via the namerefs above) are the
-  # RESOLVABLE slots; 'blocked' holds "<path>\t<reason>" entries that require
-  # manual resolution.
-  _rbc_split_resolvable "$stage" sel_paths sel_modes sel_oids paths modes oids blocked
+  # The caller's arrays (via the captured names) hold the RESOLVABLE slots;
+  # 'blocked' holds "<path>\t<reason>" entries that require manual
+  # resolution.
+  _rbc_split_resolvable "$stage" sel_paths sel_modes sel_oids \
+    "$paths_name" "$modes_name" "$oids_name" "$blocked_name"
 
   # --- preflight: stage-vs-input, index collisions, filesystem ---
   if ! rbc_verify_stop_inputs "$snapshot" "$oid_width" "${__rbc_pf_stop[head]}" "$incoming_oid" \
-    "$compare_base" "$base_oid" "$tmp_dir" blocked; then
+    "$compare_base" "$base_oid" "$tmp_dir" "$blocked_name"; then
     return 1
   fi
-  if ! _rbc_capture_root root; then
+  if ! _rbc_capture_root "$root_name"; then
     printf "Error: Cannot read the worktree root (git rev-parse failed). Run 'git status' to inspect the repository.\n" >&2
     return 1
   fi
   # 'paths'/'blocked' are passed as NAMES (no nameref chains — the same
   # pass-through pattern _rbc_run_collisions already uses).
-  if ! _rbc_run_collisions "$root" "$tmp_dir" paths blocked; then
+  if ! _rbc_run_collisions "${__rbc_pf_root}" "$tmp_dir" "$paths_name" "$blocked_name"; then
     return 1
   fi
   return 0
@@ -1427,6 +1570,7 @@ rbc_preflight_side() {
 #   git status or 1    paused/stopped in a state that needs the user
 #                      (diagnostics already printed)
 _RBC_RESOLVE_CONFIRMED=false
+_RBC_RESOLVE_ADVANCED=false
 _rbc_resolve_once() {
   local side="$1" all="$2" dry_run="$3" tmp_dir="$4"
 
@@ -1445,6 +1589,24 @@ _rbc_resolve_once() {
   if ! rebase_read_stop "$snapshot" stop; then
     # The reader printed its operational diagnostic; nothing to classify.
     return 1
+  fi
+
+  # BATCH IDENTITY CARRY (guard): a --all loop re-reads whatever stop is
+  # present between iterations while KEEPING its confirmation — so each
+  # iteration must verify the paused rebase is still the SAME operation the
+  # batch started on (orig-head/onto). A different operation active in the
+  # same worktree is refused here, never resolved with the carried
+  # authorization. Only merge-backend stops carry the identity fields;
+  # _RBC_BATCH_IDENTITY is empty outside a running batch.
+  if [[ -n "${_RBC_BATCH_IDENTITY:-}" ]]; then
+    case "${stop[kind]}" in
+      replay | recreated-merge | manual-rebase)
+        if [[ "${stop[orig_head]:-}|${stop[onto]:-}" != "${_RBC_BATCH_IDENTITY}" ]]; then
+          printf "Error: The paused rebase is no longer the operation this batch started on (orig-head/onto changed); refusing to continue the batch. Run 'git status' to inspect it.\n" >&2
+          return 1
+        fi
+        ;;
+    esac
   fi
 
   local merge_dir
@@ -1474,6 +1636,14 @@ _rbc_resolve_once() {
       ;;
     manual-rebase)
       if [[ "${stop[verified_step]}" == true && ! -s "$snapshot" ]]; then
+        # A deliberate `edit` pause (the amend marker of the replayed pick)
+        # is NOT a pending resolution: route it to the deliberate-pause
+        # guidance instead of the empty-state branches, whose "staged tree
+        # is EMPTY" message misreads the by-design pause as a broken state.
+        if [[ "${stop[action]}" == edit && -f "$merge_dir/amend" ]]; then
+          printf 'The rebase paused deliberately (edit action). The remaining todo is in place.\n' >&2
+          return 1
+        fi
         # A verified stop with a resolved index: either the empty state or a
         # staged resolution is pending — recognize both on re-invocation.
         _rbc_report_pending_stop_resolution stop "$merge_dir"
@@ -1660,8 +1830,13 @@ _rbc_resolve_once() {
     printf "Error: Unmerged entries remain after staging. Run 'git status' to inspect the repository.\n" >&2
     return 1
   fi
-  if [[ "${stop_staged[step]}" != "${stop[step]}" || "${stop_staged[oid]}" != "${stop[oid]}" ]]; then
-    printf "Error: The stopped step changed while staging. Run 'git status' to inspect the repository.\n" >&2
+  # Input-ID comparison at the POST-publication checkpoint (kind excluded —
+  # see _rbc_stop_input_identity): the index write may have fired a
+  # post-index-change hook, and a hook that moved HEAD to a same-tree
+  # commit or consumed the merge input must be caught BEFORE continuation,
+  # not just before publication (step+oid alone would let it through).
+  if [[ "$(_rbc_stop_input_identity stop_staged)" != "$(_rbc_stop_input_identity stop)" ]]; then
+    printf "Error: The rebase state changed while staging (a post-index hook may have run); nothing was continued. Run 'git status' to inspect it.\n" >&2
     return 1
   fi
 
@@ -1725,6 +1900,14 @@ _rbc_resolve_once() {
     && -s "$snapshot_next" ]]; then
     if [[ "$all" == true ]]; then
       info "Resolved step ${stop[step]}; the rebase paused again at step ${stop_next[step]}."
+      # EXPLICIT repeat signal, set alongside the internal rc 2: the batch
+      # loop must repeat on THIS marker, never on a raw rc 2 — a native
+      # exit status 2 from any other path (plain-mode git propagation)
+      # must break the loop instead of re-entering it.
+      # Record the batch's rebase identity at the SAME point: every later
+      # iteration verifies it (batch identity carry guard at the top).
+      _RBC_BATCH_IDENTITY="${stop_next[orig_head]:-}|${stop_next[onto]:-}"
+      _RBC_RESOLVE_ADVANCED=true
       return 2
     fi
     printf 'Resolved the current conflict. Rebase paused at the next conflict.\n' >&2
@@ -1734,15 +1917,33 @@ _rbc_resolve_once() {
 
   # 3. Verified later step with NO unresolved records: either a staged
   #    resolution (e.g. rerere) or the empty state is pending. Both stop the
-  #    batch; both get their recovery guidance.
+  #    batch; both get their recovery guidance. Deliberate pauses (edit with
+  #    its amend marker, break) are EXCLUDED — they are normal stops, not
+  #    pending resolutions, and branch 4 below owns their contract (a
+  #    verified step increase is exactly the shape of "resolved stop 1, ran
+  #    into a deliberate pause").
   if [[ "${stop_next[kind]}" == manual-rebase \
     && "${stop_next[verified_step]}" == true \
     && "${stop_next[orig_head]}" == "${stop[orig_head]}" \
     && "${stop_next[onto]}" == "${stop[onto]}" \
     && "${stop_next[step]}" -gt "${stop[step]}" \
+    && "${stop_next[action]}" != edit \
+    && "${stop_next[action]}" != break \
     && ! -s "$snapshot_next" ]]; then
     _rbc_report_pending_stop_resolution stop_next "$merge_dir"
     return 1
+  fi
+
+  # 3b. Residual conflicts after the rebase ENDED (e.g. a conflicting
+  #     autostash re-application after the last stop): there is no rebase
+  #     left to continue, so the catch-all "cannot continue automatically"
+  #     wording — which would print "(none; last action: unknown)" — is
+  #     wrong here. Mirror rb_report_outcome's residual-conflicts report.
+  if [[ "${stop_next[kind]}" == none && -s "$snapshot_next" ]]; then
+    printf 'Git reported status %s, but conflicts remain after the rebase ended.\n' "$git_status" >&2
+    printf "  The rebase itself is no longer active; run 'git status' and resolve the remaining conflicts manually.\n" >&2
+    [[ "$git_status" -ne 0 ]] || git_status=1
+    return "$git_status"
   fi
 
   # 4. Deliberate pause (edit/break): leave the pause in place. Plain mode
@@ -1774,10 +1975,10 @@ _rbc_resolve_once() {
 #
 # Owns the invocation-local temporary directory (all scratch files are
 # cleaned on exit) and the once-per-invocation confirmation flag. The
-# stop-level return code 2 ("advanced to a verified later eligible
-# conflict") repeats THIS side at the new stop when --all is set; any other
-# code propagates (0 = verified completion, git status / 1 = needs the
-# user).
+# stop-level signal ("advanced to a verified later eligible conflict":
+# _RBC_RESOLVE_ADVANCED=true + internal rc 2) repeats THIS side at the new
+# stop when --all is set; any other code propagates (0 = verified
+# completion, git status / 1 = needs the user).
 rbc_resolve() {
   local side="$1" all="${2:-false}" dry_run="${3:-false}"
   case "$side" in
@@ -1817,10 +2018,16 @@ rbc_resolve() {
     rm -rf -- "$tmp_dir" 2> /dev/null
     exit "$rbc_rc"' EXIT
   _RBC_RESOLVE_CONFIRMED=false
+  _RBC_RESOLVE_ADVANCED=false
+  _RBC_BATCH_IDENTITY=""
   while :; do
+    _RBC_RESOLVE_ADVANCED=false
     rc=0
     _rbc_resolve_once "$side" "$all" "$dry_run" "$tmp_dir" || rc=$?
-    if [[ "$rc" -ne 2 ]]; then
+    # Repeat ONLY when the resolver ADVANCED (its explicit signal, set
+    # alongside the internal rc 2). A raw rc 2 from any other path is
+    # propagated verbatim — never treated as a repeat request.
+    if [[ "$rc" -ne 2 || "$_RBC_RESOLVE_ADVANCED" != true ]]; then
       break
     fi
   done

@@ -473,3 +473,215 @@ _stop_fixture_repo() {
   grep -q "git status" "$BATS_TEST_TMPDIR/reader.err"
   rm -f "$mh" "$cp"
 }
+
+@test "rbc_select_entries: parses records with invalid-UTF-8 path bytes under UTF-8 locales" {
+  # Git index paths are arbitrary bytes. Probed on bash 5.2: under a UTF-8
+  # locale `read` DROPS a record whose path ends in an invalid byte (0xc3)
+  # — silently, with rc 0 — so a dry-run would omit the conflict. The
+  # parser must be byte-safe (LC_ALL=C) in every locale, including C.UTF-8.
+  local snap="$BATS_TEST_TMPDIR/odd-bytes-snapshot"
+  local oid=0123456789012345678901234567890123456789
+  { printf '100644 %s 1\tp\xc3\0' "$oid"
+    printf '100644 %s 2\tp\xc3\0' "$oid"
+    printf '100644 %s 3\tp\xc3\0' "$oid"; } > "$snap"
+
+  declare -a paths=() modes=() oids=()
+  LC_ALL=C.UTF-8 rbc_select_entries "$snap" 3 40 paths modes oids
+  [[ ${#paths[@]} -eq 1 ]]
+  [[ ${paths[0]} == $'p\xc3' ]]
+  [[ ${modes[0]} == 100644 && ${oids[0]} == "$oid" ]]
+
+  # The same snapshot under LC_ALL=C keeps working (baseline equivalence).
+  declare -a cpaths=() cmodes=() coids=()
+  LC_ALL=C rbc_select_entries "$snap" 2 40 cpaths cmodes coids
+  [[ ${#cpaths[@]} -eq 1 && ${cpaths[0]} == $'p\xc3' ]]
+}
+
+@test "rbc_resolve: an rc 2 without the advanced signal breaks the loop (no native-2 re-entry)" {
+  # The batch loop must repeat ONLY on the resolver's explicit advanced
+  # signal, never on a raw rc 2: a NATIVE exit status 2 from any other
+  # path (plain-mode git propagation) would otherwise re-enter the loop
+  # and re-resolve against a state that did not advance. Stub: two plain
+  # rc-2 returns (no signal) then a 0 — the loop must break after ONE call.
+  _RBC_STUB_CALLS=0
+  _rbc_resolve_once() {
+    _RBC_STUB_CALLS=$((_RBC_STUB_CALLS + 1))
+    ((_RBC_STUB_CALLS <= 2)) && return 2
+    return 0
+  }
+  local rc=0
+  rbc_resolve current false false || rc=$?
+  [[ "$rc" -eq 2 ]]
+  [[ "$_RBC_STUB_CALLS" -eq 1 ]]
+}
+
+@test "rbc_resolve: the explicit advanced signal repeats the batch" {
+  # The real repeat contract: the verified-later-conflict path sets the
+  # signal alongside its internal rc 2, and the loop re-runs THIS side at
+  # the new stop (call 2 completes -> rc 0, exactly two calls).
+  _RBC_STUB_CALLS=0
+  _rbc_resolve_once() {
+    _RBC_STUB_CALLS=$((_RBC_STUB_CALLS + 1))
+    if ((_RBC_STUB_CALLS == 1)); then
+      _RBC_RESOLVE_ADVANCED=true
+      return 2
+    fi
+    return 0
+  }
+  local rc=0
+  rbc_resolve current true false || rc=$?
+  [[ "$rc" -eq 0 ]]
+  [[ "$_RBC_STUB_CALLS" -eq 2 ]]
+}
+
+@test "_rbc_resolve_once: a batch refuses a stop whose rebase identity changed underneath it" {
+  # Between --all iterations the loop re-reads whatever stop is present
+  # while KEEPING its confirmation. Each iteration must therefore verify
+  # the paused rebase is still the same operation the batch started on
+  # (orig-head/onto): a different rebase active in the same worktree is
+  # refused, never resolved with the carried authorization.
+  local linked snap tmp_dir err
+  linked=$(_side_state_linked_checkout)
+  _pause_side_state_rebase "$linked"
+  snap="$BATS_TEST_TMPDIR/batch-identity-unmerged"
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/batch-identity.XXXXXXXX")
+  err="$BATS_TEST_TMPDIR/batch-identity.err"
+
+  (
+    cd -- "$linked/nested" || exit 9
+    # Simulate the mid-batch state with an identity that does NOT match the
+    # paused rebase (e.g. the user aborted and started a different rebase
+    # between iterations).
+    _RBC_BATCH_IDENTITY="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef|cafebabecafebabecafebabecafebabecafebabe"
+    declare -A stop=()
+    rebase_read_stop "$snap" stop
+    [[ "${stop[orig_head]:-}|${stop[onto]:-}" != "$_RBC_BATCH_IDENTITY" ]] || exit 30
+    local rc=0
+    { _rbc_resolve_once current false false "$tmp_dir"; } 2> "$err" || rc=$?
+    [[ "$rc" -eq 1 ]] || exit 20
+    grep -q "no longer the operation this batch started on" "$err" || exit 21
+  )
+  local sub_status=$?
+  rm -rf "$tmp_dir"
+  [[ "$sub_status" -eq 0 ]]
+}
+
+@test "_rbc_resolve_once: the matching batch identity resolves the stop normally" {
+  # Control for the identity carry guard: a MID-BATCH identity that DOES
+  # match the paused rebase resolves the stop (the refusal is
+  # identity-specific, not a generic breakage).
+  local linked snap tmp_dir err
+  linked=$(_side_state_linked_checkout)
+  _pause_side_state_rebase "$linked"
+  snap="$BATS_TEST_TMPDIR/batch-identity-ctl-unmerged"
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/batch-identity-ctl.XXXXXXXX")
+  err="$BATS_TEST_TMPDIR/batch-identity-ctl.err"
+
+  (
+    cd -- "$linked/nested" || exit 9
+    declare -A stop=()
+    rebase_read_stop "$snap" stop
+    _RBC_BATCH_IDENTITY="${stop[orig_head]:-}|${stop[onto]:-}"
+    HUG_FORCE=true
+    export HUG_FORCE
+    local rc=0
+    { _rbc_resolve_once current false false "$tmp_dir"; } 2> "$err" || rc=$?
+    # The fixture's branch carries ONE commit: resolving completes the
+    # rebase (rc 0) — and never prints the identity refusal.
+    [[ "$rc" -eq 0 ]] || exit 40
+    grep -q "Rebase complete" "$err" || exit 41
+    grep -q "no longer the operation this batch started on" "$err" && exit 42
+    exit 0
+  )
+  local ctl_status=$?
+  rm -rf "$tmp_dir"
+  [[ "$ctl_status" -eq 0 ]]
+}
+
+@test "rbc_preflight_side: a failed base-commit lookup is an operational error (never an empty base)" {
+  # rev-list just proved the replayed commit HAS a parent; if the base
+  # lookup (`rev-parse <oid>^`) then FAILS, the preflight must stop with
+  # the operational diagnostic. Falling through to an EMPTY base silently
+  # compares stage 1 against "no entry" and misreports the stop as a
+  # stage-mismatch for manual resolution.
+  local root real real_exec shim_dir snap tmp_dir err
+  root=$(mktemp -d "${TMPDIR:-/tmp}/rbc-base-fail.XXXXXXXX")
+  _stop_fixture_repo "$root" sideA
+  # Fixture-local git shim (GIT_EXEC_PATH — the interception the repo's
+  # other shim tests prove reaches every git call): refuse EXACTLY the
+  # base-commit lookup (`rev-parse --verify --quiet <oid>^`), never the
+  # ^{commit} verifications or any other rev-parse form.
+  real="$(type -P git)"
+  real_exec="$(git --exec-path)"
+  shim_dir="$BATS_TEST_TMPDIR/base-fail-git-shim"
+  rm -rf "$shim_dir" && mkdir -p "$shim_dir"
+  ln -s "$real_exec"/* "$shim_dir"/ 2> /dev/null
+  rm -f "$shim_dir/git"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'real=%q\n' "$real"
+    printf 'if [[ "$1" == rev-parse && "$2" == --verify && "$4" == *^ && "$4" != *"^{commit}" ]]; then\n'
+    printf '  echo "shim: refusing base lookup" >&2\n'
+    printf '  exit 1\n'
+    printf 'fi\n'
+    printf 'exec "$real" "$@"\n'
+  } > "$shim_dir/git"
+  chmod +x "$shim_dir/git"
+
+  snap="$BATS_TEST_TMPDIR/base-fail-unmerged"
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/rbc-base-fail-tmp.XXXXXXXX")
+  err="$BATS_TEST_TMPDIR/base-fail.err"
+  (
+    cd -- "$root/nested" || exit 9
+    declare -A stop=()
+    rebase_read_stop "$snap" stop || exit 10
+    [[ ${stop[kind]} == replay && ${stop[verified_step]} == true ]] || exit 11
+    declare -a out_paths=() out_modes=() out_oids=() out_blocked=()
+    local out_root="" rc=0
+    # PATH shim (probed: this host's git runs builtins in-process, so
+    # GIT_EXEC_PATH alone never reaches a directly-called function — the
+    # shim must sit FIRST on PATH where bash resolves `git`).
+    { PATH="$shim_dir:$PATH" rbc_preflight_side current "$snap" 40 stop "$tmp_dir" \
+      out_paths out_modes out_oids out_blocked out_root; } 2> "$err" || rc=$?
+    [[ "$rc" -eq 1 ]] || exit 20
+    grep -q "Cannot read the replayed commit's base commit" "$err" || exit 21
+    grep -q "stage 1 does not match the replayed commit's base" "$err" && exit 22
+    exit 0
+  )
+  local sub_status=$?
+  rm -rf "$tmp_dir" "$root"
+  [[ "$sub_status" -eq 0 ]]
+}
+
+@test "rbc_preflight_side: forwards caller-supplied array names through every helper" {
+  # The preflight takes the caller's OUTPUT names as arguments — a library
+  # caller may name them anything. The helper calls inside used to pass
+  # LITERAL 'paths modes oids blocked root' names, so outputs landed in
+  # dynamically-scoped globals and the caller got EMPTY arrays. Every
+  # helper call must forward the caller-supplied names.
+  local linked snap tmp_dir
+  linked=$(_side_state_linked_checkout)
+  _pause_side_state_rebase "$linked"
+  snap="$BATS_TEST_TMPDIR/preflight-unmerged"
+  tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/preflight-names.XXXXXXXX")
+
+  (
+    cd -- "$linked/nested" || exit 9
+    declare -A stop=()
+    declare -a out_paths=() out_modes=() out_oids=() out_blocked=()
+    local out_root=""
+    rebase_read_stop "$snap" stop || exit 20
+    [[ ${stop[kind]} == replay && ${stop[verified_step]} == true ]] || exit 21
+    rbc_preflight_side current "$snap" 40 stop "$tmp_dir" \
+      out_paths out_modes out_oids out_blocked out_root || exit 23
+    [[ ${#out_paths[@]} -eq 1 ]] || exit 30
+    [[ ${out_paths[0]} == first.txt ]] || exit 31
+    [[ ${out_modes[0]} == 100644 && -n "${out_oids[0]:-}" ]] || exit 32
+    [[ ${#out_blocked[@]} -eq 0 ]] || exit 33
+    [[ -n "$out_root" ]] || exit 34
+    [[ "$out_root" == "$(git rev-parse --show-toplevel)" ]] || exit 35
+  )
+  local sub_status=$?
+  rm -rf "$tmp_dir"
+  [[ "$sub_status" -eq 0 ]]
+}

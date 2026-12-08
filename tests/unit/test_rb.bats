@@ -66,6 +66,10 @@ count_backups() {
   assert_output --partial "--theirs"
   assert_output --partial "rbc-other"
   assert_output --partial "--ours"
+  # Stage-and-continue guidance names the exact conflicted paths: bare
+  # 'hug a' would invite staging unrelated edits.
+  assert_output --partial "hug a --"
+  assert_output --partial "x.txt"
   # Abort the paused rebase so teardown can clean up.
   git rebase --abort 2>/dev/null || true
 }
@@ -115,6 +119,10 @@ count_backups() {
   assert_output --partial "hug rbc"
   assert_output --partial "hug rba"
   assert_output --partial "hug a" # stage-and-continue guidance
+  # The apply-backend guidance also names the exact conflicted paths (bare
+  # 'hug a' would stage unrelated edits).
+  assert_output --partial "hug a --"
+  assert_output --partial "x.txt"
   refute_output --partial "rbc-current"
   refute_output --partial "rbc-other"
   git rebase --abort 2>/dev/null || true
@@ -203,6 +211,172 @@ count_backups() {
   refute_output --partial "hug rba"
   refute_output --partial "successful"
   refute_output --partial "Rebase complete"
+}
+
+# -----------------------------------------------------------------------------
+# rb report-outcome state matrix — cells for the standalone-operation kinds
+#
+# Git refuses to START a rebase while a standalone merge/cherry-pick/revert
+# is paused (unmerged index, no rebase state). rb_report_outcome reads the
+# paused operation kind and reports that refusal with the standalone
+# wording instead of pretending a rebase "stopped" there.
+# -----------------------------------------------------------------------------
+
+@test "rb: a paused standalone cherry-pick is reported as a refused-to-start rebase" {
+  git checkout -q main
+  echo "conflict" > x.txt
+  git add x.txt
+  git commit -q -m "main conflicting"
+  # The paused operation must sit on a branch DIFFERENT from the rb target
+  # (same-name rb is a no-op before any state is read).
+  git checkout -q -b picky main
+  # Cherry-pick feature's commit (which ADDS x.txt) onto main's conflicting
+  # version: add/add conflict, CHERRY_PICK_HEAD present, no rebase state.
+  git cherry-pick "$(git rev-parse feature)" >/dev/null 2>&1 || true
+  [[ -e "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]]
+  [[ -n "$(git diff --name-only --diff-filter=U)" ]]
+
+  run hug rb main -f
+  assert_failure
+  assert_output --partial "standalone 'cherry-pick'"
+  assert_output --partial "git status"
+  refute_output --partial "The rebase stopped in a state Hug does not guide"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  refute_output --partial "rbc-current"
+  refute_output --partial "rbc-other"
+  git cherry-pick --abort 2>/dev/null || true
+}
+
+@test "rb: a paused standalone revert is reported as a refused-to-start rebase" {
+  # The paused operation must sit on a branch DIFFERENT from the rb target
+  # (same-name rb is a no-op before any state is read).
+  git checkout -q -b reverty main
+  # A genuine revert conflict: reverting the commit that ADDED r.txt while
+  # a later commit MODIFIED it — the reverse delete conflicts, REVERT_HEAD
+  # present, no rebase state.
+  echo "base" > r.txt
+  git add r.txt
+  git commit -q -m "add r"
+  echo "changed" > r.txt
+  git commit -q -am "change r"
+  git revert --no-edit HEAD~1 >/dev/null 2>&1 || true
+  [[ -e "$(git rev-parse --git-path REVERT_HEAD)" ]]
+  [[ -n "$(git diff --name-only --diff-filter=U)" ]]
+
+  run hug rb main -f
+  assert_failure
+  assert_output --partial "standalone 'revert'"
+  assert_output --partial "git status"
+  refute_output --partial "The rebase stopped in a state Hug does not guide"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  git revert --abort 2>/dev/null || true
+}
+
+@test "rb: a paused standalone merge is reported as a refused-to-start rebase" {
+  git checkout -q main
+  echo "base-x" > x.txt
+  git add x.txt
+  git commit -q -m "base x"
+  git checkout -q -b merge-a
+  echo "aaa" > x.txt
+  git commit -q -am "merge-a side"
+  git checkout -q -b merge-b main
+  echo "bbb" > x.txt
+  git commit -q -am "merge-b side"
+  git merge --no-edit merge-a >/dev/null 2>&1 || true
+  [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
+  [[ -n "$(git diff --name-only --diff-filter=U)" ]]
+
+  run hug rb main -f
+  assert_failure
+  assert_output --partial "standalone 'merge'"
+  assert_output --partial "git status"
+  refute_output --partial "The rebase stopped in a state Hug does not guide"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  git merge --abort 2>/dev/null || true
+}
+
+@test "rb: contradictory operation markers keep the generic unsupported warning" {
+  # A merge conflict with a CHERRY_PICK_HEAD stacked on top cannot be
+  # classified: the generic warning must name the unsupported kind (not a
+  # standalone operation) and keep pointing at git status.
+  git checkout -q main
+  echo "base-x" > x.txt
+  git add x.txt
+  git commit -q -m "base x"
+  git checkout -q -b merge-a
+  echo "aaa" > x.txt
+  git commit -q -am "merge-a side"
+  git checkout -q -b merge-b main
+  echo "bbb" > x.txt
+  git commit -q -am "merge-b side"
+  git merge --no-edit merge-a >/dev/null 2>&1 || true
+  : > "$(git rev-parse --git-path CHERRY_PICK_HEAD)"
+
+  run hug rb main -f
+  assert_failure
+  assert_output --partial "Hug does not guide (kind: unsupported)"
+  assert_output --partial "git status"
+  refute_output --partial "standalone"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  git merge --abort 2>/dev/null || true
+}
+
+@test "rb: recreated-merge conflict guidance offers both side-pickers plus manual recovery" {
+  # rebase.rebaseMerges=true: hug rb replays the topic branch's merge. The
+  # replayed pick lands clean (main changed a different file), and Git stops
+  # at the RECREATED MERGE — whose guidance must offer rbc-current AND
+  # rbc-other (both stages exist) plus the rbc/rba fallback.
+  git checkout -q main
+  printf 'base-s\n' > s.txt
+  printf 'base-m\n' > m.txt
+  git add s.txt m.txt
+  git commit -q -m "base files"
+  git checkout -q -b rb-side
+  printf 'side\n' > s.txt
+  git commit -q -am "side"
+  git checkout -q -b rb-topic main
+  printf 'T1\n' > s.txt
+  git commit -q -am "t1"
+  git merge --no-edit rb-side >/dev/null 2>&1 || true
+  printf 'merged\n' > s.txt
+  git add s.txt
+  git commit -q -m "merge: combine"
+  git checkout -q main
+  printf 'main-m\n' > m.txt
+  git commit -q -am "m1"
+  git checkout -q rb-topic
+  git config --local rebase.rebaseMerges true
+
+  run hug rb main -y
+  assert_failure
+  assert_output --partial "Rebase paused due to conflict"
+  assert_output --partial "rbc-current"
+  assert_output --partial "--theirs"
+  assert_output --partial "rbc-other"
+  assert_output --partial "--ours"
+  assert_output --partial "hug rbc"
+  assert_output --partial "hug rba"
+  git rebase --abort 2>/dev/null || true
+  git config --local --unset rebase.rebaseMerges
+}
+
+@test "rb: -h help pins the shared side-mapping SEE ALSO rows" {
+  # git-rb's SEE ALSO block carries the same rbc_side_description text as
+  # the picker help and the runtime banner; the load-bearing coupling is
+  # that both index-stage + checkout-flag pairs stay present.
+  cd "$BATS_TEST_TMPDIR"
+  run git-rb -h
+  assert_success
+  assert_output --partial "index stage 3"
+  assert_output --partial "--theirs"
+  assert_output --partial "index stage 2"
+  assert_output --partial "--ours"
+  assert_output --partial "SEE ALSO"
 }
 
 # -----------------------------------------------------------------------------

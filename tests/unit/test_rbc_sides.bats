@@ -344,6 +344,100 @@ snapshot_conflict() {
   [[ "$main_before" == "$main_after" ]]
 }
 
+# -----------------------------------------------------------------------------
+# Refusal and flag surface (coverage-audit rows)
+#
+# The two most common picker misfires: invoked where NO rebase is paused, and
+# invoked with a mistyped option. Both must fail loudly and leave the
+# repository untouched.
+# -----------------------------------------------------------------------------
+
+@test "refusal: both pickers fail cleanly when no rebase is paused in this worktree" {
+  # Value: protects=the kind=none refusal in _rbc_resolve_once — the single
+  #   most common picker invocation (no rebase running, or the rebase already
+  #   finished); fails_when=a refactor lets kind=none slip past the refusal
+  #   into the resolver's OID-width arithmetic (confusing crash) or turns the
+  #   misfire into a silent zero exit on a danger-tier command;
+  #   why_new=the suite pins the merge/apply-rebase/am/unsupported/manual
+  #   refusals but never kind=none ("No rebase is paused" appears nowhere in
+  #   tests/), and main shipped no picker tests at all;
+  #   seam=none; no_claim=does not distinguish a never-started rebase from a
+  #   finished one (both are the same none state by design).
+  local head_before index_before
+  head_before=$(git rev-parse HEAD)
+  index_before=$(git ls-files -s | git hash-object --stdin)
+
+  # -f proves force does not bypass the no-rebase refusal.
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "No rebase is paused in this worktree"
+  assert_output --partial "hug rb"
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "No rebase is paused in this worktree"
+
+  # Nothing was created, staged, or moved by either misfire.
+  [[ "$(git rev-parse HEAD)" == "$head_before" ]]
+  [[ "$(git ls-files -s | git hash-object --stdin)" == "$index_before" ]]
+  [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+@test "flag parsing: an unknown option is refused and leaves the paused stop untouched" {
+  # Value: protects=the leftover-args check in git-rbc-current/git-rbc-other
+  #   (the --all pre-consumption + parse_common_flags handoff);
+  #   fails_when=that handoff regresses and a mistyped flag (e.g. --al) is
+  #   silently IGNORED on a danger-tier command, so the live side pick runs
+  #   when the user asked for something else;
+  #   why_new=the -fq test covers only the happy combined-flag path, main
+  #   shipped no picker tests, and test_hug-cli-flags tests the parser in
+  #   isolation — not this script's leftover-check integration;
+  #   seam=none; no_claim=does not pin getopt's fallback internals beyond the
+  #   pass-through the script relies on.
+  _fixture_linked_paused
+  local before after
+  before=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
+
+  run hug -C "$LINKED/nested" rbc-current --al -f
+  assert_failure
+  assert_output --partial "Unknown option"
+  run hug -C "$LINKED/nested" rbc-other --bogus -f
+  assert_failure
+  assert_output --partial "Unknown option"
+
+  after=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
+  [[ "$before" == "$after" ]]
+}
+
+@test "flag parsing: tokens after -- are refused (the resolver takes no paths)" {
+  # Value: protects=the end-of-options stop in the --all pre-consumption
+  #   loop of git-rbc-current/git-rbc-other;
+  #   fails_when=the loop consumes flag-looking tokens AFTER the `--`
+  #   separator — `hug rbc-current -f -- --all` would silently authorize a
+  #   FULL batch (live-reproduced: the bare loop swallowed `--all`, ran the
+  #   whole rebase to completion, and printed "Rebase complete");
+  #   why_new=the unknown-option row only covers a MISTYPED flag before --;
+  #   the separator contract (everything after -- is data, and this resolver
+  #   takes no data) had no test at all;
+  #   seam=none; no_claim=does not pin parse_common_flags' own -- handling.
+  _fixture_linked_paused
+  local before after
+  before=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
+
+  run hug -C "$LINKED/nested" rbc-current -f -- --all
+  assert_failure
+  assert_output --partial "Unknown option"
+  run hug -C "$LINKED/nested" rbc-other -f -- --all
+  assert_failure
+  assert_output --partial "Unknown option"
+  run hug -C "$LINKED/nested" rbc-current -f -- stray-path
+  assert_failure
+  assert_output --partial "Unknown option"
+
+  # Nothing was resolved by any of the misfires.
+  after=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
+  [[ "$before" == "$after" ]]
+}
+
 # #############################################################################
 # # Plan step 10: "Pin alternate stops and failure paths" — every row below
 # # builds its own fixture repository (fresh TEST_REPO per BATS test).
@@ -664,6 +758,46 @@ _two_paused_repo() { # $1=root $2=stage-3 payload
   [[ "$(git rev-parse HEAD)" == "$head_before" ]]
 }
 
+@test "matrix/gitlink: a gitlink side entry is refused for manual resolution" {
+  # Value: protects=_rbc_split_resolvable's 160000 gate — the branch that
+  #   keeps the resolver from checking out a submodule pointer like a blob;
+  #   fails_when=the mode gate regresses and the resolver treats the gitlink
+  #   as a resolvable entry (the clear refusal reason is lost and git checkout
+  #   misbehaves on the submodule path);
+  #   why_new=the missing-stage row covers the ABSENT side but no test feeds
+  #   mode 160000 into the gate; the three-stage record is synthesized with
+  #   update-index --index-info exactly as the foreign-stages row synthesizes
+  #   its stages (the index shape a real submodule-pointer conflict carries);
+  #   seam=none; no_claim=does not clone a real submodule — only the index
+  #   mode the gate reads is under test.
+  _fixture_std_history
+  _pause_on_first
+
+  # A second unresolved path whose every side is a gitlink: base, main's
+  # pointer, and topic's pointer — distinct OIDs, all mode 160000.
+  local base_lk main_lk topic_lk
+  base_lk=0123456789012345678901234567890123456789
+  main_lk=fedcba9876543210fedcba9876543210fedcba98
+  topic_lk=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+  { printf '160000 %s 1\tsm\0' "$base_lk"
+    printf '160000 %s 2\tsm\0' "$main_lk"
+    printf '160000 %s 3\tsm\0' "$topic_lk"; } > "$BATS_TEST_TMPDIR/gitlink-packet"
+  git update-index -z --index-info < "$BATS_TEST_TMPDIR/gitlink-packet"
+  [[ -n "$(git ls-files -u -s -- sm)" ]]
+
+  # Both sides must refuse (each requested side is a gitlink), and the
+  # refusal happens BEFORE any checkout: first.txt stays unmerged.
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "sm"
+  assert_output --partial "gitlink"
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "gitlink"
+  [[ -n "$(git ls-files -u -s -- first.txt)" ]]
+  refute_output --partial "Resolving"
+}
+
 # -----------------------------------------------------------------------------
 # Row: Directory/file collisions
 # -----------------------------------------------------------------------------
@@ -812,6 +946,212 @@ _fixture_two_file_stop() {
   [[ -n "$(git ls-files -u -s -- name)" ]]
   [[ "$(_unmerged_hash)" == "$stages_before" ]]
   [[ "$(git rev-parse HEAD)" == "$head_before" ]]
+}
+
+@test "matrix/collisions: a symlink at a conflict path's parent directory blocks before checkout" {
+  # Value: protects=_rbc_fs_path_block's symlink-parent branch (it runs in the
+  #   read-only preflight AND in the per-path pre-checkout recheck);
+  #   fails_when=the check regresses and `git checkout` FOLLOWS the symlink,
+  #   writing the chosen blob OUTSIDE the worktree through the link target;
+  #   why_new=the collisions row covers the directory-at-path obstruction and
+  #   both index-collision directions, but no test makes a conflict path's
+  #   PARENT a symlink ("symlink" appears nowhere in tests/);
+  #   seam=none; no_claim=does not cover a symlink AT the conflict path (git
+  #   records that as a mode-120000 blob, a different gate).
+  mkdir -p d
+  printf 'base-first\n' > d/first.txt
+  printf 'unrelated\n' > unrelated.txt
+  git add d/first.txt unrelated.txt
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  printf 'topic-first\n' > d/first.txt
+  git commit -q -am 'topic: nested side'
+  git checkout -q main
+  printf 'main-first\n' > d/first.txt
+  git commit -q -am 'main: nested side'
+  git checkout -q topic
+
+  _pause_on_first
+  [[ "$(git diff --name-only --diff-filter=U)" == "d/first.txt" ]]
+
+  # AFTER the pause: the conflict path's parent directory becomes a symlink.
+  # The index keeps the unmerged stages — only the worktree shape changes.
+  local target="$BATS_TEST_TMPDIR/symlink-target"
+  rm -rf "$target" && mkdir -p "$target"
+  rm -rf d
+  ln -s "$target" d
+
+  local unmerged_before head_before
+  unmerged_before=$(git diff --name-only --diff-filter=U)
+  head_before=$(git rev-parse HEAD)
+
+  # Preview identifies the obstruction; force refuses too — preflight runs
+  # before ANY checkout in both modes.
+  run hug rbc-current --dry-run
+  assert_failure
+  assert_output --partial "a symlink occupies the parent directory"
+  assert_output --partial "d/first.txt"
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "a symlink occupies the parent directory"
+
+  # Nothing was written through the link (the target stays empty), the stop
+  # keeps its unmerged stage records, and no stage 0 was published.
+  [[ -z "$(ls -A "$target")" ]]
+  [[ -L d ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "$unmerged_before" ]]
+  [[ "$(git rev-parse HEAD)" == "$head_before" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+# -----------------------------------------------------------------------------
+# Row: awk capability probe (NUL-record join)
+#
+# The collision join relies on `awk -v RS='\0'` enumerating NUL records.
+# Busybox-class awk builds stop at the first NUL byte and yield only the
+# FIRST record per file — the join then silently misses every collision
+# (fail-open). The join therefore PROBES awk once per invocation and fails
+# the stop closed (operational error, manual recovery) when the probe fails.
+# -----------------------------------------------------------------------------
+
+@test "matrix/awk: a first-record-only awk fails the collision join closed" {
+  # The indexed-ancestor collision history (conflict on name/child; see the
+  # ancestor row above): a correct awk must block this stop with the
+  # collision reason, so the only way this row can pass under the broken
+  # awk is the capability probe — a silently empty collision set resolves.
+  printf 'base-child\n' > first.txt
+  mkdir -p name
+  printf 'base-child\n' > name/child
+  git add first.txt name
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  printf 'topic-child\n' > name/child
+  git add name/child
+  git commit -q -m 'topic: child'
+  git checkout -q main
+  printf 'main-child\n' > name/child
+  git add name/child
+  git commit -q -m 'main: child'
+  git checkout -q topic
+  run git rebase --merge main
+  [[ "$status" -eq 1 ]]
+
+  # Plant the REAL directory/file collision: stage 0 at the parent path.
+  # (-w so the blob object exists and plain `git diff` stays usable.)
+  local blob
+  blob=$(printf 'obstacle-ancestor\n' | git hash-object -w --stdin)
+  { printf '0 %0*d\t%s\0' 40 0 name
+    printf '100644 %s 0\t%s\0' "$blob" name; } > "$BATS_TEST_TMPDIR/matrix-packet"
+  git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
+  [[ "$(git diff --name-only --diff-filter=U)" == "name/child" ]]
+
+  # Sanity: the stock awk still reports the planted collision (fixture valid).
+  run hug rbc-current --dry-run
+  assert_failure
+  assert_output --partial "across a directory/file boundary"
+
+  # Now swap in a busybox-class awk: RS='\0' never takes effect, so only
+  # the FIRST NUL record of each input survives. Emulated faithfully by
+  # truncating each input to its first NUL record (sed -z '1q') and running
+  # the REAL awk on the result — program semantics (NR, END, exit) behave
+  # exactly as a busybox awk would under this failure.
+  local real_awk shim_dir
+  real_awk=$(command -v awk)
+  shim_dir="$BATS_TEST_TMPDIR/awk-shim"
+  rm -rf "$shim_dir" && mkdir -p "$shim_dir"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'real=%q\n' "$real_awk"
+    printf 'v1=""\n'
+    printf 'if [[ "${1:-}" == "-v" ]]; then v1="$2"; shift 2; fi\n'
+    printf 'prog="$1"; shift\n'
+    printf 'if [[ $# -eq 0 ]]; then\n'
+    printf '  sed -z "1q" | "$real" ${v1:+-v "$v1"} "$prog"\n'
+    printf '  exit $?  # shellcheck disable=SC2319\n'
+    printf 'fi\n'
+    printf 'tmps=()\n'
+    printf 'for f in "$@"; do\n'
+    printf '  t=$(mktemp "${TMPDIR:-/tmp}/awk-shim.XXXXXXXX")\n'
+    printf '  sed -z "1q" "$f" > "$t"\n'
+    printf '  tmps+=("$t")\n'
+    printf 'done\n'
+    printf '"$real" ${v1:+-v "$v1"} "$prog" "${tmps[@]}"\n'
+    printf 'rc=$?\n'
+    printf 'rm -f "${tmps[@]}"\n'
+    printf 'exit "$rc"  # shellcheck disable=SC2319\n'
+  } > "$shim_dir/awk"
+  chmod +x "$shim_dir/awk"
+
+  local unmerged_before step_before
+  unmerged_before=$(_unmerged_hash)
+  step_before=$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")
+
+  # BOTH preview and force must refuse with the operational diagnostic
+  # (fail closed) instead of silently missing the planted collision.
+  PATH="$shim_dir:$PATH" run hug rbc-current --dry-run
+  assert_failure
+  assert_output --partial "collision join"
+  PATH="$shim_dir:$PATH" run hug rbc-current -f
+  assert_failure
+  assert_output --partial "collision join"
+  refute_output --partial "across a directory/file boundary"
+
+  # The stop is untouched: stages, step, and sequencer state intact.
+  [[ "$(_unmerged_hash)" == "$unmerged_before" ]]
+  [[ "$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")" == "$step_before" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+  refute_output --partial "Resolving"
+}
+
+# -----------------------------------------------------------------------------
+# Row: Byte-safe snapshot parsing (invalid-UTF-8 path bytes)
+#
+# Git index paths are arbitrary bytes; a path may end in a byte that is
+# INVALID in the ambient UTF-8 locale. bash's `read` drops such records
+# under UTF-8 locales (probed on this host: bash 5.2 under C.UTF-8 yields
+# ZERO paths where LC_ALL=C yields one), so the parser runs with LC_ALL=C
+# and a nonempty snapshot that parses to zero paths is an operational
+# error — never a silently empty plan.
+# -----------------------------------------------------------------------------
+
+@test "matrix/bytes: a conflict path ending in an invalid UTF-8 byte is parsed, not dropped" {
+  local fn=$'odd\xc3'
+  # Raw-byte comparisons in THIS test need unquoted path output; the resolver
+  # itself always reads -z (never quoted), so this is fixture-only.
+  git config core.quotePath false
+  printf 'base\n' > "$fn"
+  printf 'unrelated\n' > unrelated.txt
+  git add "$fn" unrelated.txt
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  printf 'topic\n' > "$fn"
+  printf 'topic-note\n' > topic-note.txt
+  git add "$fn" topic-note.txt
+  git commit -q -m 'topic: odd-byte side'
+  git checkout -q main
+  printf 'main\n' > "$fn"
+  git add "$fn"
+  git commit -q -m 'main: odd-byte side'
+  git checkout -q topic
+
+  run git rebase --merge main
+  [[ "$status" -eq 1 ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "$fn" ]]
+
+  # The preview parses the odd-byte path and lists it (raw bytes preserved
+  # through the reader, the parser, and the %q rendering).
+  run hug rbc-current --dry-run
+  assert_success
+  assert_output --partial "odd"
+  assert_output --partial "current"
+
+  # The live pick lands stage 3 for the odd-byte path and completes.
+  local oid3
+  oid3=$(git rev-parse ":3:$fn")
+  run hug rbc-current -f
+  assert_success
+  assert_output --partial "Rebase complete"
+  [[ "$(git rev-parse "HEAD:$fn")" == "$oid3" ]]
 }
 
 # -----------------------------------------------------------------------------
@@ -968,6 +1308,69 @@ HOOK
 }
 
 # -----------------------------------------------------------------------------
+# Row: Post-publication input-ID comparison
+#
+# The index write can fire a post-index-change hook BETWEEN `git
+# update-index` and the staged-state re-read. The pre-publication check
+# compares the FULL captured identity, but the post-publication checkpoint
+# used to compare step+oid only — a hook that moved HEAD to a SAME-TREE
+# commit (or consumed the merge input) would slip through into
+# continuation. This row emulates the hostile hook with a fixture-local
+# git shim (probed: post-index-change does not fire on `git update-index`
+# on git 2.43, so the hook cannot be triggered live).
+# -----------------------------------------------------------------------------
+
+@test "matrix/hook: a same-tree HEAD move during the index write stops Hug before continuation" {
+  _fixture_std_history
+  _pause_on_first
+  # The decoy: a DIFFERENT commit with the SAME tree as the stopped HEAD.
+  local decoy
+  decoy=$(git commit-tree HEAD^{tree} -p HEAD^ -m 'post-index decoy')
+
+  # Fixture-local git shim (mirrored exec-path — the only interception
+  # that reaches the resolver, which git launches as an alias child with
+  # exec-path-first PATH): delegate everything, but after a SUCCESSFUL
+  # `git update-index` move HEAD to the decoy — exactly what a hostile
+  # post-index-change hook could do between publication and re-read.
+  local real real_exec shim_dir
+  real="$(type -P git)"
+  real_exec="$(git --exec-path)"
+  shim_dir="$BATS_TEST_TMPDIR/post-index-shim"
+  rm -rf "$shim_dir" && mkdir -p "$shim_dir"
+  ln -s "$real_exec"/* "$shim_dir"/ 2> /dev/null
+  rm -f "$shim_dir/git"
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'real=%q\n' "$real"
+    printf 'if [[ "$1" == update-index ]]; then\n'
+    printf '  "$real" "$@"\n'
+    printf '  rc=$?\n'
+    printf '  if ((rc == 0)); then "$real" update-ref HEAD "$RBC_DECOY"; fi\n'
+    printf '  exit "$rc"  # shellcheck disable=SC2319\n'
+    printf 'fi\n'
+    printf 'exec "$real" "$@"\n'
+  } > "$shim_dir/git"
+  chmod +x "$shim_dir/git"
+
+  local step_before stopped_before
+  step_before=$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")
+  stopped_before=$(cat "$(git rev-parse --git-path rebase-merge)/stopped-sha")
+
+  GIT_EXEC_PATH="$shim_dir" RBC_DECOY="$decoy" run hug rbc-current -f
+  assert_failure
+  assert_output --partial "changed while staging"
+  refute_output --partial "Rebase complete"
+
+  # Hug stopped BEFORE continuation: the hook's HEAD move is preserved for
+  # inspection, the selected stage stays published, and the sequencer is
+  # intact at the same stop.
+  [[ "$(git rev-parse HEAD)" == "$decoy" ]]
+  [[ "$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")" == "$step_before" ]]
+  [[ "$(cat "$(git rev-parse --git-path rebase-merge)/stopped-sha")" == "$stopped_before" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+# -----------------------------------------------------------------------------
 # Row: Editor failure
 # -----------------------------------------------------------------------------
 
@@ -1121,10 +1524,122 @@ _fixture_rerere() {
 }
 
 # -----------------------------------------------------------------------------
+# Row: --all into a blocked later stop
+#
+# The batch must NOT report completion when a LATER stop needs manual
+# resolution: the first stop resolves, the batch halts at the blocked stop
+# with the blocked plan, and that stop's stage records stay untouched.
+# -----------------------------------------------------------------------------
+
+@test "matrix/all-blocked: a later modify/delete stop halts the batch with the blocked plan" {
+  # Stop 1 conflicts on first.txt (both sides changed it); stop 2 is a
+  # modify/delete on second.txt (topic's pick DELETES it, main edits it) —
+  # stage 3 is missing there, so the current side is blocked at stop 2.
+  printf 'base-first\n' > first.txt
+  printf 'base-second\n' > second.txt
+  printf 'unrelated\n' > unrelated.txt
+  git add first.txt second.txt unrelated.txt
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  printf 'topic-first\n' > first.txt
+  printf 'topic-note-1\n' > topic-first-note.txt
+  git add first.txt topic-first-note.txt
+  git commit -q -m 'topic: first side'
+  git rm -q second.txt
+  printf 'topic-note-2\n' > topic-second-note.txt
+  git add topic-second-note.txt
+  git commit -q -m 'topic: delete second'
+  git checkout -q main
+  printf 'main-first\n' > first.txt
+  printf 'main-second\n' > second.txt
+  git add first.txt second.txt
+  git commit -q -m 'main: both conflict files'
+  git checkout -q topic
+  _pause_on_first
+  [[ "$(git diff --name-only --diff-filter=U)" == "first.txt" ]]
+
+  run hug rbc-current --all -f
+  assert_failure 1
+  assert_output --partial "second.txt"
+  assert_output --partial "no stage 3 entry"
+  assert_output --partial "Paths that require manual resolution"
+  refute_output --partial "Rebase complete"
+
+  # Stop 1 WAS resolved (stage 3 landed); the batch then halted at stop 2
+  # with the modify/delete stages intact (stages 1 and 2, no stage 3) and
+  # the sequencer still paused.
+  [[ "$(cat first.txt)" == "topic-first" ]]
+  [[ -n "$(git ls-files -u -s -- second.txt)" ]]
+  [[ "$(git ls-files -u -s -- second.txt | grep -c $'\t3\t')" -eq 0 ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+# -----------------------------------------------------------------------------
+# Row: Padded msgnum (decimal canonicalization)
+#
+# The step counter is a decimal FILE value; Git writes "8", but a foreign
+# tool could leave "08" behind. The step-increase gates compare with `-gt`,
+# and bash arithmetic treats a leading zero as OCTAL — `[[ 9 -gt 08 ]]` is
+# an arithmetic ERROR (evaluates false), so the batch would misclassify a
+# genuinely verified later stop. The reader canonicalizes the step
+# (10#-forced) at capture.
+# -----------------------------------------------------------------------------
+
+@test "matrix/msgnum: a padded step value still classifies the verified later stop" {
+  # Nine INDEPENDENT file conflicts (each topic commit edits its own file,
+  # which a separate main commit also edits) — so every stop conflicts, the
+  # batch resolves stops 1..7 one at a time, the fixture pads stop 8's
+  # msgnum to "08", and the batch must still classify stop 9 as the
+  # verified next conflict.
+  local i
+  for i in 1 2 3 4 5 6 7 8 9; do
+    printf "base-%s\n" "$i" > "f$i.txt"
+  done
+  printf 'unrelated\n' > unrelated.txt
+  git add f1.txt f2.txt f3.txt f4.txt f5.txt f6.txt f7.txt f8.txt f9.txt unrelated.txt
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  for i in 1 2 3 4 5 6 7 8 9; do
+    printf "topic-%s\n" "$i" > "f$i.txt"
+    printf 'note-%s\n' "$i" > "topic-note-$i.txt"
+    git add "f$i.txt" "topic-note-$i.txt"
+    git commit -q -m "topic: $i"
+  done
+  git checkout -q main
+  for i in 1 2 3 4 5 6 7 8 9; do
+    printf "main-%s\n" "$i" > "f$i.txt"
+    git add "f$i.txt"
+    git commit -q -m "main: $i"
+  done
+  git checkout -q topic
+
+  _pause_on_first
+  for i in 1 2 3 4 5 6 7; do
+    run hug rbc-current -f
+    assert_failure 1
+    assert_output --partial "paused at the next conflict"
+  done
+  [[ "$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")" == "8" ]]
+
+  # The foreign pad: stop 8's step becomes "08" while the rebase identity
+  # is otherwise untouched.
+  printf '08\n' > "$(git rev-parse --git-path rebase-merge)/msgnum"
+
+  run hug rbc-current --all -f
+  assert_success
+  assert_output --partial "Rebase complete"
+  # Every side pick landed its own topic version.
+  [[ "$(cat f9.txt)" == "topic-9" ]]
+  [[ "$(cat f8.txt)" == "topic-8" ]]
+  [[ "$(git symbolic-ref --short HEAD)" == topic ]]
+  [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+# -----------------------------------------------------------------------------
 # Row: Autostash conflict
 # -----------------------------------------------------------------------------
 
-@test "matrix/autostash: post-rebase pop conflict reports recovery without a completion banner" {
+@test "matrix/autostash: post-rebase pop conflict reports residual conflicts, not a stop classification" {
   _fixture_std_history
   # An unstaged edit to the SECOND conflict file on topic, before the rebase
   # starts (autostash will carry it and re-apply it after the replay).
@@ -1133,7 +1648,13 @@ _fixture_rerere() {
 
   run hug rbc-other --all -f
   assert_failure
-  assert_output --partial "cannot continue automatically"
+  # The rebase ENDED (state gone); only the autostash re-application
+  # conflicted. The residual-conflicts wording mirrors rb_report_outcome's
+  # — never the "(none; last action: unknown)" stop misclassification.
+  assert_output --partial "conflicts remain after the rebase ended"
+  assert_output --partial "git status"
+  refute_output --partial "last action: unknown"
+  refute_output --partial "cannot continue automatically"
 
   # Git continuation ended the rebase (no state directory) but the autostash
   # pop left second.txt unmerged.
@@ -1319,6 +1840,86 @@ _assert_edit_pause_refusals() {
   assert_output --partial "cannot be classified"
   [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
   [[ -d "$(git rev-parse --git-path rebase-apply)" ]]
+}
+
+# -----------------------------------------------------------------------------
+# Row: Deliberate edit pause reached THROUGH continuation
+#
+# Resolving stop 1 lets Git run INTO a deliberate `edit` pause (the amend
+# marker of the replayed pick). That pause must follow the deliberate-pause
+# contract (plain mode returns Git's verbatim status and reports the pause;
+# batch mode reports an incomplete batch) — NOT the empty-pending-state
+# branches, whose "staged tree at this stop is EMPTY" message would misread
+# the by-design pause as a broken state.
+# -----------------------------------------------------------------------------
+
+# History whose FIRST pick conflicts (first.txt) and whose SECOND pick is a
+# clean `edit` pick (third.txt): resolving the conflict continues Git into
+# the deliberate amend pause.
+_fixture_edit_after_conflict() {
+  printf 'base-first\n' > first.txt
+  printf 'base-third\n' > third.txt
+  printf 'unrelated\n' > unrelated.txt
+  git add first.txt third.txt unrelated.txt
+  git commit -q -m 'common'
+  git checkout -q -b topic
+  printf 'topic-first\n' > first.txt
+  printf 'topic-note\n' > topic-note.txt
+  git add first.txt topic-note.txt
+  git commit -q -m 'topic: conflict pick'
+  printf 'clean-third\n' > third.txt
+  git add third.txt
+  git commit -q -m 'topic: clean pick'
+  git checkout -q main
+  printf 'main-first\n' > first.txt
+  git add first.txt
+  git commit -q -m 'main: conflict side'
+  git checkout -q topic
+}
+
+@test "matrix/edit-pause: continuing into a deliberate edit pause reports the pause in plain mode" {
+  _fixture_edit_after_conflict
+  GIT_SEQUENCE_EDITOR="sed -i '2s/^pick/edit/'" _pause_on_first -i
+
+  run hug rbc-current -f
+  # Plain mode: a deliberate pause is a NORMAL stop for Git — Git's own
+  # zero status is preserved, and the pause is reported, never misread as
+  # an empty staged tree.
+  assert_success
+  assert_output --partial "paused deliberately"
+  assert_output --partial "edit action"
+  refute_output --partial "staged tree at this stop is EMPTY"
+  # The amend marker proves the stop is the deliberate pause.
+  [[ -e "$(git rev-parse --git-path rebase-merge)/amend" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+  refute_output --partial "Rebase complete"
+}
+
+@test "matrix/edit-pause: continuing into a deliberate edit pause leaves the batch incomplete" {
+  _fixture_edit_after_conflict
+  GIT_SEQUENCE_EDITOR="sed -i '2s/^pick/edit/'" _pause_on_first -i
+
+  run hug rbc-current --all -f
+  assert_failure 1
+  assert_output --partial "paused deliberately"
+  assert_output --partial "incomplete"
+  refute_output --partial "staged tree at this stop is EMPTY"
+  refute_output --partial "Rebase complete"
+}
+
+@test "matrix/edit-pause: a fresh invocation at a paused edit reports the deliberate pause" {
+  _fixture_edit_pause # clean pick marked edit -> amend marker, clean tree
+  local amend_before
+  amend_before=$(cat "$(git rev-parse --git-path rebase-merge)/amend")
+
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "paused deliberately"
+  assert_output --partial "edit action"
+  refute_output --partial "staged tree at this stop is EMPTY"
+
+  [[ "$(cat "$(git rev-parse --git-path rebase-merge)/amend")" == "$amend_before" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
 }
 
 # -----------------------------------------------------------------------------
@@ -1678,9 +2279,71 @@ _fixture_one_file_conflict() { # $@ = extra rebase arguments for the caller
   assert_failure
   assert_output --partial "apply-backend"
   assert_output --partial "hug rbc"
+  # Both pickers get the same refusal: the apply backend has no recorded
+  # side stages, so rbc-other is refused exactly like rbc-current.
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "apply-backend"
   # The mail/apply state is untouched.
   [[ -d "$(git rev-parse --git-path rebase-apply)" ]]
   refute_output --partial "Rebase complete"
+}
+
+# -----------------------------------------------------------------------------
+# Row: Standalone operations (cherry-pick / revert)
+#
+# A standalone operation conflict is NOT a rebase: both pickers refuse with
+# the standalone diagnostic naming the operation, pointing at the matching
+# Git command.
+# -----------------------------------------------------------------------------
+
+@test "matrix/standalone: a cherry-pick conflict refuses both pickers with the standalone diagnostic" {
+  _fixture_std_history
+  # Cherry-pick topic's first commit onto main: it changes first.txt, which
+  # main also changed — a genuine standalone cherry-pick conflict.
+  git checkout -q main
+  run git cherry-pick "$(git rev-parse topic~1)"
+  [[ "$status" -ne 0 ]]
+  [[ -e "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "first.txt" ]]
+
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "standalone 'cherry-pick'"
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "standalone 'cherry-pick'"
+
+  # The pick state is untouched for manual resolution.
+  [[ -e "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]]
+  [[ -n "$(git ls-files -u -s -- first.txt)" ]]
+  refute_output --partial "Resolving"
+  refute_output --partial "Rebase complete"
+  git cherry-pick --abort 2> /dev/null || true
+}
+
+@test "matrix/standalone: a revert conflict refuses both pickers with the standalone diagnostic" {
+  _fixture_std_history
+  # Revert topic's first commit on main: the reverse patch (first.txt
+  # topic-first -> base) does not apply onto main-first — a genuine
+  # standalone revert conflict.
+  git checkout -q main
+  run git revert --no-edit "$(git rev-parse topic~1)"
+  [[ "$status" -ne 0 ]]
+  [[ -e "$(git rev-parse --git-path REVERT_HEAD)" ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "first.txt" ]]
+
+  run hug rbc-current -f
+  assert_failure
+  assert_output --partial "standalone 'revert'"
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "standalone 'revert'"
+
+  [[ -e "$(git rev-parse --git-path REVERT_HEAD)" ]]
+  [[ -n "$(git ls-files -u -s -- first.txt)" ]]
+  refute_output --partial "Rebase complete"
+  git revert --abort 2> /dev/null || true
 }
 
 @test "matrix/backend: a standalone git am conflict never suggests hug rbc" {
@@ -1847,6 +2510,35 @@ _fixture_recreated_merge() {
   # MERGE_HEAD and the sequencer state stay intact across both invocations.
   [[ "$(git rev-parse MERGE_HEAD)" == "$MERGE_HEAD_MS" ]]
   [[ "$(git rev-parse REBASE_HEAD)" == "$MERGE_M" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
+@test "matrix/recreated-merge: a manually committed merge gets plain-continue guidance on re-invocation" {
+  # The empty-merge guidance keys off `action == merge` (it must survive
+  # the kind downgrade after staging) — but if the user already committed
+  # the merge MANUALLY between invocations, MERGE_HEAD is consumed and the
+  # both-parents keep command would create a SECOND empty commit. A
+  # re-invocation must detect the consumed marker and hand over to plain
+  # continuation instead.
+  _fixture_recreated_merge
+
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "preserve BOTH parents"
+
+  # The user runs the documented keep command (consumes MERGE_HEAD); the
+  # sequencer stays paused afterwards.
+  GIT_EDITOR=true git commit --allow-empty --edit -C REBASE_HEAD
+  [[ ! -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+
+  run hug rbc-other -f
+  assert_failure
+  refute_output --partial "preserve BOTH parents"
+  refute_output --partial "--allow-empty"
+  assert_output --partial "hug rbc"
+  refute_output --partial "Rebase complete"
+  # The sequencer state is untouched — 'hug rbc' is the user's next step.
   [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
 }
 

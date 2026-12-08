@@ -67,12 +67,21 @@ EOF
 # Consume the exact --all token BEFORE parse_common_flags: an unknown --all
 # would push the common parser into its fallback, where combined short
 # flags like -fq are never expanded (they reach the resolver unparsed).
+# STOP AT `--`: everything after the end-of-options separator is positional
+# DATA, and this resolver takes no paths — so a flag-looking token after it
+# (e.g. `-- --all`) must reach the leftover-args check below and be rejected
+# BY NAME, never silently authorize a wider run.
 finish_all=false
 remaining=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --all)
     finish_all=true
+    ;;
+  --)
+    shift
+    remaining+=("$@")
+    break
     ;;
   *)
     remaining+=("$1")
