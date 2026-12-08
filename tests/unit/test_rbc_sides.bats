@@ -2422,35 +2422,50 @@ _fixture_one_file_conflict() { # $@ = extra rebase arguments for the caller
   git merge --abort 2> /dev/null || true
 }
 
-@test "matrix/standalone: the staging hint stages only the conflicted path, literally and root-anchored" {
-  # Value: protects=the `hug a -- <paths>` guidance renderer's pathspec
-  #   contract (_rbc_paths_guidance): root-anchored `:(top,literal)` magic
-  #   per path;
-  #   fails_when=the renderer drops the magic and quotes bare paths: a
-  #   conflicted file literally named `*.txt` glob-matches an untracked
-  #   `extra.txt` (staging it into the replayed commit via the printed
-  #   `hug rbc`), and pasting the hint from a subdirectory fails to stage
-  #   a root-level file (both reviewer-verified live);
-  #   why_new=no test executed the EMITTED guidance command; every prior
-  #   row asserted only its wording;
-  #   seam=none; no_claim=does not pin hug a's own pathspec passthrough
-  #   beyond the forwarded arguments.
-  _fixture_std_history
+@test "rb: the staging hint resists hostile GIT pathspec environment settings" {
+  # Value: protects=the full printed staging command (_rbc_stage_hint):
+  #   the command-scoped GIT_*PATHSPECS pins AND the :(top,literal) magic;
+  #   fails_when=the hint loses its pins: an ambient GIT_ICASE_PATHSPECS=1
+  #   widens the literal match so a sibling-cased FiLe.txt decoy joins the
+  #   staged set and rides the replayed commit, and GIT_LITERAL_PATHSPECS=1
+  #   makes git read :(top,literal) as a filename (exit 128) — both
+  #   reviewer-verified live on the shipped hint;
+  #   why_new=the replaced row built a standalone merge but never ran the
+  #   printed command, so the environment contract went unexercised;
+  #   seam=none; no_claim=does not pin git's own env precedence rules.
+  printf 'base\n' > file.txt
+  git add file.txt && git commit -qm base
+  git switch -qc topic
+  printf 'topic\n' > file.txt && git commit -qam "topic file"
   git switch main
-  printf 'star-base\n' > '*.txt'
-  git add '*.txt' && git commit -qm "star base"
-  git switch -qc star-topic
-  printf 'star-topic\n' > '*.txt'
-  git commit -qam "star topic"
-  git switch main
-  printf 'star-main\n' > '*.txt'
-  git add '*.txt' && git commit -qam "star main"
-  printf 'decoy\n' > extra.txt
+  printf 'main\n' > file.txt && git commit -qam "main file"
+  printf 'decoy\n' > FiLe.txt
+  git switch topic
 
-  run git merge --no-edit star-topic
-  [[ "$status" -ne 0 ]]
-  [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
-  git merge --abort 2> /dev/null || true
+  run hug rb main -f
+  assert_failure
+  assert_output --partial "hug a --"
+  local matched emitted
+  matched=$(grep -m1 "env -u GIT_LITERAL_PATHSPECS" <<< "$output")
+  [[ -n "$matched" ]]
+  # The logger decorates the line (level icon, indent); strip to the bare
+  # command the user would select and paste.
+  emitted="${matched#*env -u }"
+  emitted="env -u $emitted"
+
+  # The user pastes the printed command with the hostile environment still
+  # exported in their shell.
+  export GIT_ICASE_PATHSPECS=1
+  bash -c "$emitted"
+  # The staged set is the decisive assertion: exactly the conflicted file,
+  # never the case-decoy.
+  [[ "$(git diff --cached --name-only)" == "file.txt" ]]
+  unset GIT_ICASE_PATHSPECS
+
+  export GIT_LITERAL_PATHSPECS=1
+  bash -c "$emitted"
+  unset GIT_LITERAL_PATHSPECS
+  [[ "$(git diff --cached --name-only)" == "file.txt" ]]
 }
 
 @test "matrix/standalone: a revert conflict refuses both pickers with the standalone diagnostic" {

@@ -233,7 +233,7 @@ rb_report_outcome() {
     # list is %q-quoted so spaces and odd bytes survive copy-paste.
     local -a conflicted=()
     _rbc_snapshot_paths "$snapshot" conflicted
-    warn "    hug a -- $(_rbc_paths_guidance conflicted)"
+    warn "    $(_rbc_stage_hint conflicted)"
     warn "  Or abort the rebase with 'hug rba'."
     if [[ -n "$backup_name" ]]; then
       tip "Backup available at: $backup_name"
@@ -250,7 +250,7 @@ rb_report_outcome() {
     warn "  stage exactly the resolved files, then run 'hug rbc' to continue:"
     local -a conflicted=()
     _rbc_snapshot_paths "$snapshot" conflicted
-    warn "    hug a -- $(_rbc_paths_guidance conflicted)"
+    warn "    $(_rbc_stage_hint conflicted)"
     warn "  Or abort the rebase with 'hug rba'."
     if [[ -n "$backup_name" ]]; then
       tip "Backup available at: $backup_name"
@@ -799,6 +799,18 @@ _rbc_paths_guidance() {
     quoted+=("$(printf '%q' ":(top,literal)$p")")
   done
   printf '%s' "${quoted[*]}"
+}
+
+# Render the full pasteable staging command for a paths array. The command
+# unsets the ambient GIT_*PATHSPECS knobs (env -u, not VAR=0: on git 2.43
+# those booleans are presence-based, so VAR=0 would still enable them):
+# an ambient GIT_LITERAL_PATHSPECS=1 makes git treat :(top,literal) as a
+# literal filename (exit 128), and GIT_ICASE_PATHSPECS=1 widens the match
+# so a sibling-cased decoy (FiLe.txt) rides into the staged set — both
+# reviewer-probed regressions on the shipped hint.
+_rbc_stage_hint() {
+  printf 'env -u GIT_LITERAL_PATHSPECS -u GIT_GLOB_PATHSPECS -u GIT_NOGLOB_PATHSPECS -u GIT_ICASE_PATHSPECS hug a -- %s' \
+    "$(_rbc_paths_guidance "$1")"
 }
 
 # Group the snapshot's ordered unmerged records by exact path and fill three
