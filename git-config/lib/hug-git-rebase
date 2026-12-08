@@ -788,12 +788,15 @@ _rbc_snapshot_paths() {
 
 # Render a %q-quoted, space-joined copy of a paths array (one line of
 # guidance text — odd bytes, spaces, and metacharacters survive copy-paste).
+# Each path is prefixed with the :(top,literal) magic: root-anchored (the
+# hint may be pasted from a subdirectory), literal (a path literally named
+# *.txt must not glob-match extra.txt), and shell-quoted as one token.
 _rbc_paths_guidance() {
   local -n __rbc_pg_paths="$1"
   local -a quoted=()
   local p
   for p in ${__rbc_pg_paths[@]+"${__rbc_pg_paths[@]}"}; do
-    quoted+=("$(printf '%q' "$p")")
+    quoted+=("$(printf '%q' ":(top,literal)$p")")
   done
   printf '%s' "${quoted[*]}"
 }
@@ -1268,9 +1271,13 @@ _rbc_render_empty_recovery() {
     else
       printf 'The signing option file %s is unreadable or malformed; inspect it manually before making the empty commit.\n' "$opt_file" >&2
     fi
-  elif [[ "$state" == "merge" ]]; then
-    # An absent file on the merge backend means the merge was created
-    # without a signing request; keep the commit unsigned explicitly.
+  elif [[ ! -e "$opt_file" ]]; then
+    # An absent signing file means the sequencer recorded no signing
+    # request: keep the suggested empty commit unsigned explicitly for BOTH
+    # forms. A bare commit inherits commit.gpgSign from config and can fail
+    # (exit 128 with a failing signer) or sign against intent when the
+    # rebase was started --no-gpg-sign. A PRESENT-but-malformed file keeps
+    # the manual-inspection path above (no fallback).
     sign_arg="--no-gpg-sign"
   fi
   if [[ -n "$sign_arg" ]]; then
@@ -1955,10 +1962,10 @@ _rbc_resolve_once() {
   if [[ "${stop_next[kind]}" == manual-rebase \
     && ( "${stop_next[action]}" == edit || "${stop_next[action]}" == break ) ]]; then
     if [[ "$all" == true ]]; then
-      printf 'The rebase paused deliberately (%s action); the batch is incomplete. Inspect the state, then run '\''hug rbc-current'\'' or '\''hug rbc-other'\'' again to resume.\n' "${stop_next[action]}" >&2
+      printf 'The rebase paused deliberately (%s action); the batch is incomplete. Finish the %s action, then run '\''hug rbc'\'' to continue.\n' "${stop_next[action]}" "${stop_next[action]}" >&2
       return 1
     fi
-    printf 'The rebase paused deliberately (%s action). The remaining todo is in place.\n' "${stop_next[action]}" >&2
+    printf 'The rebase paused deliberately (%s action). The remaining todo is in place; run '\''hug rbc'\'' to continue when ready.\n' "${stop_next[action]}" >&2
     return "$git_status"
   fi
 

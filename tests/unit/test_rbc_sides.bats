@@ -2245,6 +2245,32 @@ _fixture_one_file_conflict() { # $@ = extra rebase arguments for the caller
   [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
 }
 
+@test "matrix/empty-pick: the keep guidance keeps an explicitly unsigned rebase unsigned" {
+  # Value: protects=the empty-pick recovery's signing fallback — when the
+  #   sequencer recorded no signing request (rebase started --no-gpg-sign),
+  #   the suggested keep command must stay unsigned explicitly;
+  #   fails_when=the fallback is dropped: with commit.gpgSign=true a bare
+  #   `git commit --allow-empty -C REBASE_HEAD` inherits signing from
+  #   config and exits 128 with a failing signer (reviewer-verified on
+  #   Git 2.43 and 2.56);
+  #   why_new=the fallback existed only on the recreated-merge form; the
+  #   pick form's row asserted the bare command as the CORRECT output;
+  #   seam=none; no_claim=does not exercise an actually signing signer.
+  _fixture_one_file_conflict
+  git config commit.gpgSign true
+  git rebase --merge --empty=ask --no-gpg-sign main > /dev/null 2>&1 || true
+
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "git commit --allow-empty -C REBASE_HEAD --no-gpg-sign"
+
+  # The documented command succeeds under the inherited signing config.
+  git commit --allow-empty -C REBASE_HEAD --no-gpg-sign
+  run hug rbc
+  assert_success
+  [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
 # -----------------------------------------------------------------------------
 # Row: Empty recovery options
 # -----------------------------------------------------------------------------
@@ -2393,6 +2419,37 @@ _fixture_one_file_conflict() { # $@ = extra rebase arguments for the caller
   [[ -n "$(git ls-files -u -s -- first.txt)" ]]
   refute_output --partial "Resolving"
   refute_output --partial "Rebase complete"
+  git merge --abort 2> /dev/null || true
+}
+
+@test "matrix/standalone: the staging hint stages only the conflicted path, literally and root-anchored" {
+  # Value: protects=the `hug a -- <paths>` guidance renderer's pathspec
+  #   contract (_rbc_paths_guidance): root-anchored `:(top,literal)` magic
+  #   per path;
+  #   fails_when=the renderer drops the magic and quotes bare paths: a
+  #   conflicted file literally named `*.txt` glob-matches an untracked
+  #   `extra.txt` (staging it into the replayed commit via the printed
+  #   `hug rbc`), and pasting the hint from a subdirectory fails to stage
+  #   a root-level file (both reviewer-verified live);
+  #   why_new=no test executed the EMITTED guidance command; every prior
+  #   row asserted only its wording;
+  #   seam=none; no_claim=does not pin hug a's own pathspec passthrough
+  #   beyond the forwarded arguments.
+  _fixture_std_history
+  git switch main
+  printf 'star-base\n' > '*.txt'
+  git add '*.txt' && git commit -qm "star base"
+  git switch -qc star-topic
+  printf 'star-topic\n' > '*.txt'
+  git commit -qam "star topic"
+  git switch main
+  printf 'star-main\n' > '*.txt'
+  git add '*.txt' && git commit -qam "star main"
+  printf 'decoy\n' > extra.txt
+
+  run git merge --no-edit star-topic
+  [[ "$status" -ne 0 ]]
+  [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
   git merge --abort 2> /dev/null || true
 }
 

@@ -513,6 +513,50 @@ _stop_fixture_repo() {
   [[ ${#paths[@]} -eq 0 ]]
 }
 
+@test "rbc_paths_guidance: root-anchored literal magic; the pasted hint stages exactly the conflicted path" {
+  # Value: protects=the `hug a -- <paths>` guidance renderer's pathspec
+  #   contract (_rbc_paths_guidance): root-anchored `:(top,literal)` magic
+  #   per path;
+  #   fails_when=the renderer drops the magic and quotes bare paths: a
+  #   conflicted file literally named `*.txt` glob-matches an untracked
+  #   `extra.txt` (staging it into the replayed commit via the printed
+  #   `hug rbc`), and pasting the hint from a subdirectory fails to stage
+  #   a root-level file (both reviewer-verified live on Git 2.43/2.56);
+  #   why_new=no prior test executed the EMITTED guidance command — every
+  #   earlier row asserted only its wording;
+  #   seam=none; no_claim=does not pin hug a's own pathspec passthrough
+  #   beyond the forwarded arguments.
+  local oid=0123456789012345678901234567890123456789
+  declare -a conflicted=('*.txt')
+  local rendered
+  rendered=$(_rbc_paths_guidance conflicted)
+  # %q escapes the magic's parens/comma and the glob byte; the PASTED form
+  # must unescape to exactly the root-anchored literal pathspec.
+  local unescaped
+  unescaped=$(eval "printf '%s' $rendered")
+  [[ "$unescaped" == ":(top,literal)*.txt" ]]
+
+  # Paste the rendered hint verbatim into a real repository — from a
+  # SUBDIRECTORY, with an untracked decoy the bare path would glob-match.
+  git init -q "$BATS_TEST_TMPDIR/repo"
+  git -C "$BATS_TEST_TMPDIR/repo" config user.email t@t
+  git -C "$BATS_TEST_TMPDIR/repo" config user.name t
+  printf 'star\n' > "$BATS_TEST_TMPDIR/repo/*.txt"
+  git -C "$BATS_TEST_TMPDIR/repo" add '*.txt'
+  git -C "$BATS_TEST_TMPDIR/repo" commit -qm star
+  printf 'decoy\n' > "$BATS_TEST_TMPDIR/repo/extra.txt"
+  # The conflicted worktree file carries unresolved edits (what the user is
+  # staging): a modification, not the committed blob.
+  printf 'conflicted\n' >> "$BATS_TEST_TMPDIR/repo/*.txt"
+  mkdir -p "$BATS_TEST_TMPDIR/repo/nested"
+
+  bash -c "cd '$BATS_TEST_TMPDIR/repo/nested' && hug a -- $rendered"
+
+  [[ "$(git -C "$BATS_TEST_TMPDIR/repo" diff --cached --name-only)" == "*.txt" ]]
+  # The decoy stays untracked — the literal magic must not have glob-matched it.
+  [[ "$(git -C "$BATS_TEST_TMPDIR/repo" status --porcelain -- extra.txt)" == "?? "* ]]
+}
+
 @test "rbc_resolve: an rc 2 without the advanced signal breaks the loop (no native-2 re-entry)" {
   # The batch loop must repeat ONLY on the resolver's explicit advanced
   # signal, never on a raw rc 2: a NATIVE exit status 2 from any other
@@ -600,11 +644,20 @@ _stop_fixture_repo() {
     _RBC_BATCH_IDENTITY="${stop[orig_head]:-}|${stop[onto]:-}"
     HUG_FORCE=true
     export HUG_FORCE
+    # The resolving continuation invokes the commit editor; on CI (TERM=dumb,
+    # EDITOR unset) git aborts with "Terminal is dumb" before the resolver
+    # can complete. Pin a non-interactive editor like the picker suites do.
+    GIT_EDITOR=true
+    export GIT_EDITOR
     local rc=0
     { _rbc_resolve_once current false false "$tmp_dir"; } 2> "$err" || rc=$?
     # The fixture's branch carries ONE commit: resolving completes the
-    # rebase (rc 0) — and never prints the identity refusal.
-    [[ "$rc" -eq 0 ]] || exit 40
+    # rebase (rc 0) — and never prints the identity refusal. Surface the
+    # captured stderr on failure so CI logs show git's own diagnostic.
+    if [[ "$rc" -ne 0 ]]; then
+      cat "$err" >&2
+      exit 40
+    fi
     grep -q "Rebase complete" "$err" || exit 41
     grep -q "no longer the operation this batch started on" "$err" && exit 42
     exit 0
