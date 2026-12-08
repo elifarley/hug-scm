@@ -948,7 +948,11 @@ rbc_check_index_collisions() {
   # straight from `git ls-files --stage`, whose "<mode> <oid> <stage>\t<path>"
   # shape is git-guaranteed, so splitting off the path half is all it needs.
   if ! awk -v RS='\0' '
-    # An empty selected-path file just leaves sel/selset unset, so the END pass (a) scans nothing.
+    # An EMPTY selected-path file makes FNR==NR hold for the whole listing,
+    # so every record is misattributed into sel/selset — harmless, because
+    # idxset then stays EMPTY: pass (b) never runs and END pass (a) tests
+    # prefixes against an empty idxset, so no pair can be emitted. Safety
+    # lives in the empty idxset, not in sel staying unset.
     FNR == NR {
       if ($0 != "") { sel[++n_sel] = $0; selset[$0] = 1 }
       next
@@ -1069,6 +1073,13 @@ _rbc_render_stop_plan() {
   local mode="$1" side="$2" stage="$3" all="$4" root="$5"
   local -n __rbc_rp_paths="$6"
   local -n __rbc_rp_blocked="$7"
+  # Optional $8: a call-site footer override for the blocked mode — the
+  # pre-publication collision recheck runs AFTER the per-path checkouts, so
+  # its footer must not claim "nothing was written".
+  local blocked_footer="Nothing was written; the rebase stays paused. Resolve the blocked paths manually."
+  if [[ "$mode" == blocked && -n "${8:-}" ]]; then
+    blocked_footer="$8"
+  fi
   local entry path reason
 
   case "$mode" in
@@ -1107,7 +1118,7 @@ _rbc_render_stop_plan() {
     printf 'Dry run only: files, the index, refs, and the rebase state were not touched.\n' >&2
   fi
   if [[ "$mode" == blocked ]]; then
-    printf 'Nothing was written; the rebase stays paused. Resolve the blocked paths manually.\n' >&2
+    printf '%s\n' "$blocked_footer" >&2
   fi
 }
 
@@ -1121,8 +1132,14 @@ _rbc_render_stop_plan() {
 #   $3 = resolved rebase-merge directory
 _rbc_render_empty_recovery() {
   local kind="$1" action="$2" merge_dir="$3"
+  # The merge form keys off the todo ACTION as well as the kind: the Task 1
+  # reader downgrades kind to manual-rebase once the unmerged snapshot
+  # empties, so on a RE-INVOCATION at a pending empty recreated merge only
+  # `action == merge` still distinguishes the merge form (elsewhere the
+  # generic message would point at plain continuation — the probed Git
+  # hazard that silently drops the merge).
   local state="pick"
-  if [[ "$kind" == "recreated-merge" ]]; then
+  if [[ "$kind" == "recreated-merge" || "$action" == "merge" ]]; then
     state="merge"
   fi
 
@@ -1259,11 +1276,18 @@ _rbc_report_pending_stop_resolution() {
     return 1
   fi
   if [[ "$diff_status" -eq 0 ]]; then
-    if [[ "${__rbc_pp[kind]}" == recreated-merge || "${__rbc_pp[action]}" == pick ]]; then
+    # Key the merge form off `action == merge` too: on a RE-INVOCATION at a
+    # pending empty recreated merge the reader has already downgraded kind
+    # to manual-rebase (the unmerged snapshot emptied), and generic
+    # continuation guidance here is the silent-merge-drop hazard.
+    if [[ "${__rbc_pp[kind]}" == recreated-merge \
+      || "${__rbc_pp[action]}" == merge \
+      || "${__rbc_pp[action]}" == pick ]]; then
       _rbc_render_empty_recovery "${__rbc_pp[kind]}" "${__rbc_pp[action]}" "$merge_dir"
     else
-      # A non-pick replay action (reword/squash/fixup) has no keep/skip
-      # choice — report the action and leave the pending state untouched.
+      # A non-pick, non-merge replay action (reword/squash/fixup) has no
+      # keep/skip choice — report the action and leave the pending state
+      # untouched.
       printf "The staged tree at this stop is EMPTY (action: %s). Inspect the pending state with 'git status' and recover manually.\n" "${__rbc_pp[action]}" >&2
     fi
   else
@@ -1565,7 +1589,9 @@ _rbc_resolve_once() {
   for i in "${!paths[@]}"; do
     reason=$(_rbc_fs_path_block "${paths[i]}" "$root")
     if [[ -n "$reason" ]]; then
-      printf "Error: %q is blocked before checkout: %s. Nothing was checked out; the rebase stays paused.\n" "${paths[i]}" "$reason" >&2
+      # Truthful mid-loop wording: paths 1..i-1 of this stop may already be
+      # checked out when a TOCTOU obstruction hits a later path.
+      printf "Error: %q is blocked before checkout: %s. Earlier paths at this stop may already be checked out; nothing was staged or continued, and the rebase stays paused.\n" "${paths[i]}" "$reason" >&2
       return 1
     fi
     if ! rebase_pathspec_git checkout "$checkout_flag" -- ":(top,literal)${paths[i]}"; then
@@ -1599,7 +1625,11 @@ _rbc_resolve_once() {
     return 1
   fi
   if [[ ${#blocked[@]} -gt 0 ]]; then
-    _rbc_render_stop_plan blocked "$side" "$stage" "$all" "$root" paths blocked
+    # Post-checkout context: the worktree files WERE written; only the index
+    # publication is pending — the shared blocked footer must not claim
+    # "nothing was written" here.
+    _rbc_render_stop_plan blocked "$side" "$stage" "$all" "$root" paths blocked \
+      "The selected paths' checkouts were already applied; the index publication was halted and the entries stay unmerged. Resolve the blocked paths manually."
     return 1
   fi
 

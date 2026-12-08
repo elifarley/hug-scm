@@ -1818,6 +1818,38 @@ _fixture_recreated_merge() {
   [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
 }
 
+@test "matrix/recreated-merge: re-invocation at the pending empty state keeps the merge-form guidance" {
+  # Regression (plan line 163): "A re-invocation after staging must still
+  # recognize either empty state and give the same recovery guidance." The
+  # first invocation at an empty recreated merge prints the
+  # both-parents-preserving keep command; a re-invocation at the SAME
+  # pending state used to degrade to the generic recover-manually message —
+  # and generic `git rebase --continue` there is exactly the probed Git
+  # hazard that silently drops the merge. The reader downgrades kind to
+  # manual-rebase once the unmerged snapshot empties, so the guidance must
+  # key off `action == merge`, not kind alone.
+  _fixture_recreated_merge
+
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "preserve BOTH parents"
+  assert_output --partial "git commit --allow-empty --edit -C REBASE_HEAD"
+
+  # Re-invocation at the SAME pending state.
+  run hug rbc-other -f
+  assert_failure
+  assert_output --partial "preserve BOTH parents"
+  assert_output --partial "git commit --allow-empty --edit -C REBASE_HEAD"
+  assert_output --partial "hug rbc"
+  refute_output --partial "recover manually"
+  refute_output --partial "Rebase complete"
+
+  # MERGE_HEAD and the sequencer state stay intact across both invocations.
+  [[ "$(git rev-parse MERGE_HEAD)" == "$MERGE_HEAD_MS" ]]
+  [[ "$(git rev-parse REBASE_HEAD)" == "$MERGE_M" ]]
+  [[ -d "$(git rev-parse --git-path rebase-merge)" ]]
+}
+
 # -----------------------------------------------------------------------------
 # Task 3: help and discovery
 #
