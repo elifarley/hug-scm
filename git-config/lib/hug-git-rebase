@@ -150,6 +150,150 @@ rb_render_plan() {
   fi
 }
 
+# Classify and report the outcome of the `git rebase <target>` that hug rb
+# ran, reading the CURRENT worktree state after Git returns (whatever its
+# status). elifarley/hug-scm#362 Task 3: the status code alone cannot
+# distinguish a paused conflict, a generic failure, and an "apparent success"
+# whose autostash re-application left conflicts behind (probed on Git 2.43.0:
+# `git rebase` exits 0 there, removes the rebase state, keeps the stash, and
+# leaves the file unmerged).
+#
+#   $1 target_branch   the rebase target (for the success message)
+#   $2 rebase_status   Git's own exit status for the rebase
+#   $3 backup_name     backup branch to point at ("" under --no-backup)
+#
+# Branch precedence (first match wins): replay/recreated-merge conflict →
+# apply-rebase conflict → residual conflicts after the rebase ended →
+# verified success → unexpected state at Git status 0 → generic failure.
+#
+# Returns:
+#   0                verified success: Git status 0, no active operation,
+#                    and no unmerged entries
+#   $rebase_status   Git's nonzero status preserved verbatim (a paused
+#                    conflict or a generic failure)
+#   1                an incomplete or unreadable result: residual conflicts
+#                    after apparent success, a post-run state that cannot be
+#                    read at all (mktemp or rebase_read_stop failure), or
+#                    apparent success in an unexpected stopped state
+#
+# Conflict guidance offers ONLY the sides that can resolve every path at the
+# stop — the same read-only preflight (rbc_preflight_side) the side-pickers
+# run, so a side with a missing stage (e.g. the deleted side of a
+# modify/delete conflict) is never offered — then manual continuation and
+# abort. Apply-backend stops get stage-and-continue guidance. A generic
+# failure with NO rebase state keeps Git's error and offers no recovery
+# command that would require an active rebase. All guidance goes to stderr
+# via warn/tip, so rb's stdout stays clean.
+rb_report_outcome() {
+  local target_branch="$1" rebase_status="$2" backup_name="$3"
+
+  local tmp_dir snapshot
+  if ! tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/hug-rb-outcome.XXXXXXXX"); then
+    printf "Error: Cannot create a temporary directory to inspect the rebase result. Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+  snapshot="$tmp_dir/unmerged"
+
+  local -A stop=()
+  if ! rebase_read_stop "$snapshot" stop; then
+    # The reader printed its operational diagnostic: the state cannot be
+    # read, which is an incomplete result by itself.
+    rm -rf -- "$tmp_dir"
+    return 1
+  fi
+  local stop_kind=${stop[kind]}
+
+  # --- conflict paused at an eligible stop: offer the resolvable sides ---
+  if [[ "$stop_kind" == replay || "$stop_kind" == recreated-merge ]]; then
+    warn "Rebase paused due to conflict or error."
+    local oid_width=${#stop[oid]}
+    local side
+    local -a available=()
+    local -a paths=() modes=() oids=() blocked=()
+    local root=""
+    for side in current other; do
+      if rbc_preflight_side "$side" "$snapshot" "$oid_width" stop "$tmp_dir" \
+        paths modes oids blocked root && [[ ${#blocked[@]} -eq 0 ]]; then
+        available+=("$side")
+      fi
+    done
+    if [[ ${#available[@]} -gt 0 ]]; then
+      warn "  Take a side at this stop (each conflicted file is replaced WHOLE):"
+      local label
+      for side in "${available[@]}"; do
+        printf -v label 'hug rbc-%s' "$side"
+        printf -v label '%-15s' "$label"
+        warn "    ${label}  # $(rbc_side_description "$side")"
+      done
+    fi
+    warn "  Or resolve the conflicts manually, stage them with 'hug a', then run 'hug rbc' to continue."
+    warn "  Or abort the rebase with 'hug rba'."
+    if [[ -n "$backup_name" ]]; then
+      tip "Backup available at: $backup_name"
+    fi
+    rm -rf -- "$tmp_dir"
+    [[ "$rebase_status" -ne 0 ]] || rebase_status=1
+    return "$rebase_status"
+  fi
+
+  # --- apply-backend stop: stage-and-continue guidance only ---
+  if [[ "$stop_kind" == apply-rebase ]]; then
+    warn "Rebase paused due to conflict (apply backend)."
+    warn "  Side selection does not support the apply backend: resolve the conflicts by editing the files,"
+    warn "  stage them with 'hug a', then run 'hug rbc' to continue."
+    warn "  Or abort the rebase with 'hug rba'."
+    if [[ -n "$backup_name" ]]; then
+      tip "Backup available at: $backup_name"
+    fi
+    rm -rf -- "$tmp_dir"
+    [[ "$rebase_status" -ne 0 ]] || rebase_status=1
+    return "$rebase_status"
+  fi
+
+  # --- residual conflicts after the rebase ENDED (e.g. a conflicting
+  #     autostash re-application): an incomplete result even at Git status 0,
+  #     with NO continuation guidance — there is no rebase left to continue ---
+  if [[ -s "$snapshot" && "$stop_kind" == none ]]; then
+    warn "Git reported status $rebase_status, but conflicts remain after the rebase ended."
+    warn "  The rebase itself is no longer active; run 'git status' and resolve the remaining conflicts manually."
+    if [[ -n "$backup_name" ]]; then
+      tip "Backup available at: $backup_name"
+    fi
+    rm -rf -- "$tmp_dir"
+    return 1
+  fi
+
+  # --- verified success: Git status 0, no active operation, no unmerged ---
+  if [[ "$rebase_status" -eq 0 && "$stop_kind" == none && ! -s "$snapshot" ]]; then
+    success "Rebase onto '$target_branch' successful."
+    if [[ -n "$backup_name" ]]; then
+      tip "Backup available at: $backup_name (can be deleted if no longer needed)."
+    fi
+    rm -rf -- "$tmp_dir"
+    return 0
+  fi
+
+  # --- everything else (generic failure, or an unexpected stopped state):
+  #     Git already printed its diagnostics; do NOT suggest recovery commands
+  #     that require an active rebase ---
+  if [[ "$rebase_status" -eq 0 ]]; then
+    # Apparent success in a state that is not verified completion.
+    warn "Git reported success, but the worktree state is unexpected (kind: $stop_kind). Run 'git status' to inspect it."
+    rm -rf -- "$tmp_dir"
+    return 1
+  fi
+  if [[ "$stop_kind" == none ]]; then
+    warn "The rebase failed before pausing at a conflict; no rebase state is active. See the Git error above."
+  else
+    warn "The rebase stopped in a state Hug does not guide (kind: $stop_kind). Run 'git status' to inspect it and recover manually."
+  fi
+  if [[ -n "$backup_name" ]]; then
+    tip "Backup available at: $backup_name"
+  fi
+  rm -rf -- "$tmp_dir"
+  return "$rebase_status"
+}
+
 ################################################################################
 # Rebase stop-state reader (elifarley/hug-scm#362)
 #
@@ -799,7 +943,12 @@ rbc_check_index_collisions() {
   local pairs="$tmp_dir/collision-pairs"
   # shellcheck disable=SC2016  # single quotes: the awk program must not be
   # expanded by the shell (its $0/RS/comp are awk variables).
+  # Unlike rbc_select_entries (which fully parses the unmerged snapshot), this
+  # join validates ONLY the tab separator: the full-index listing comes
+  # straight from `git ls-files --stage`, whose "<mode> <oid> <stage>\t<path>"
+  # shape is git-guaranteed, so splitting off the path half is all it needs.
   if ! awk -v RS='\0' '
+    # An empty selected-path file just leaves sel/selset unset, so the END pass (a) scans nothing.
     FNR == NR {
       if ($0 != "") { sel[++n_sel] = $0; selset[$0] = 1 }
       next
@@ -1123,6 +1272,122 @@ _rbc_report_pending_stop_resolution() {
   return 1
 }
 
+# Read-only side preflight shared by the resolver (_rbc_resolve_once) and the
+# `hug rb` conflict guidance (elifarley/hug-scm#362, Task 3): for ONE side at
+# a verified replay/recreated-merge stop, select the side's stage entries,
+# gate the unusable ones (missing stage, gitlink, unsupported mode), verify
+# every stage against the stop's input trees, capture the worktree root, and
+# run the index-collision + filesystem obstruction checks. NOTHING here
+# mutates the index, files, refs, or rebase state: the resolver runs it
+# before authorization and again after it, and `hug rb` runs it per side to
+# decide which side-pickers its guidance may offer — one unit, one wording,
+# no duplicated preflight (DRY).
+#
+# Usage: rbc_preflight_side <side> <snapshot> <oid_width> <stop_name> <tmp_dir>
+#                           <paths_name> <modes_name> <oids_name>
+#                           <blocked_name> <root_name>
+#
+#   <side>        current | other (index stage 3 | stage 2)
+#   <snapshot>    unmerged-index snapshot (a rebase_read_stop output file)
+#   <oid_width>   object ID width taken from the verified stopped commit
+#   <stop_name>   NAME of the caller's associative stop array (as filled by
+#                 rebase_read_stop). The input commits (incoming side, replay
+#                 base) are DERIVED from it here, so every caller — and every
+#                 re-preflight — derives them the same way instead of
+#                 duplicating the rev-list/rev-parse block. Post-confirmation
+#                 callers pass the CAPTURED stop: the plan requires
+#                 rechecking the input commit IDs then, and a base that
+#                 changed under a fixed stop OID turns into blocked entries
+#                 (never a silent pass).
+#   <tmp_dir>     invocation-local scratch directory (tree reads, full index)
+#   paths/modes/oids  output: RESOLVABLE slots (reset on entry)
+#   blocked       output: "<path>\t<reason>" entries (reset on entry)
+#   root          output: absolute worktree root, bytes preserved
+#
+# Returns 0 when the preflight completed (blocked may still list paths that
+# need manual resolution — the caller decides what blocked means); returns 1
+# (with a diagnostic) only on genuine Git query/parse failures. Blocked-entry
+# ORDER is part of the contract: stage-gating reasons first, then
+# stage-vs-input mismatches, then collision/filesystem reasons — the same
+# order the resolver printed before this extraction.
+rbc_preflight_side() {
+  local side="$1" snapshot="$2" oid_width="$3"
+  local -n __rbc_pf_stop="$4"
+  local tmp_dir="$5"
+  local -n __rbc_pf_paths="$6"
+  local -n __rbc_pf_modes="$7"
+  local -n __rbc_pf_oids="$8"
+  local -n __rbc_pf_blocked="$9"
+  local -n __rbc_pf_root="${10}"
+
+  local stage
+  case "$side" in
+    current) stage=3 ;;
+    other) stage=2 ;;
+    *)
+      printf "Error: rbc_resolve/rbc_preflight_side requires the side 'current' or 'other'.\n" >&2
+      return 1
+      ;;
+  esac
+
+  __rbc_pf_paths=()
+  __rbc_pf_modes=()
+  __rbc_pf_oids=()
+  __rbc_pf_blocked=()
+  __rbc_pf_root=""
+
+  # --- the stop's input commits (identical derivation for every caller) ---
+  local incoming_oid base_oid="" compare_base=false
+  local parent_words
+  if [[ "${__rbc_pf_stop[kind]}" == recreated-merge ]]; then
+    # Git may have combined multiple merge bases, so only stages 2 and 3
+    # are compared for a recreated merge.
+    incoming_oid="${__rbc_pf_stop[merge_head]}"
+  else
+    incoming_oid="${__rbc_pf_stop[oid]}"
+    compare_base=true
+    if ! parent_words=$(git rev-list --parents -n 1 "${__rbc_pf_stop[oid]}" | wc -w); then
+      printf "Error: Cannot read the replayed commit's parents (git rev-list failed). Run 'git status' to inspect the repository.\n" >&2
+      return 1
+    fi
+    if ((parent_words - 1 > 1)); then
+      printf "Error: The replayed commit %s has multiple parents; manual recovery is required. Run 'git status' to inspect it.\n" "${__rbc_pf_stop[oid]}" >&2
+      return 1
+    fi
+    if ((parent_words - 1 == 1)); then
+      # A root commit (zero parents) keeps base_oid EMPTY: stage 1 must be
+      # absent, matching only an absent base entry.
+      base_oid=$(git rev-parse --verify --quiet "${__rbc_pf_stop[oid]}^") || base_oid=""
+    fi
+  fi
+
+  # --- per-stop plan: select entries, split resolvable vs blocked ---
+  local -a sel_paths=() sel_modes=() sel_oids=()
+  if ! rbc_select_entries "$snapshot" "$stage" "$oid_width" sel_paths sel_modes sel_oids; then
+    return 1
+  fi
+  # 'paths/modes/oids' (the CALLER's arrays, via the namerefs above) are the
+  # RESOLVABLE slots; 'blocked' holds "<path>\t<reason>" entries that require
+  # manual resolution.
+  _rbc_split_resolvable "$stage" sel_paths sel_modes sel_oids paths modes oids blocked
+
+  # --- preflight: stage-vs-input, index collisions, filesystem ---
+  if ! rbc_verify_stop_inputs "$snapshot" "$oid_width" "${__rbc_pf_stop[head]}" "$incoming_oid" \
+    "$compare_base" "$base_oid" "$tmp_dir" blocked; then
+    return 1
+  fi
+  if ! _rbc_capture_root root; then
+    printf "Error: Cannot read the worktree root (git rev-parse failed). Run 'git status' to inspect the repository.\n" >&2
+    return 1
+  fi
+  # 'paths'/'blocked' are passed as NAMES (no nameref chains — the same
+  # pass-through pattern _rbc_run_collisions already uses).
+  if ! _rbc_run_collisions "$root" "$tmp_dir" paths blocked; then
+    return 1
+  fi
+  return 0
+}
+
 # Resolve ONE stop: read, preflight, authorize (once), check out, publish,
 # continue, and classify the result.
 #
@@ -1208,57 +1473,20 @@ _rbc_resolve_once() {
     return 1
   fi
 
-  # --- the stop's input commits ---
-  local head_oid="${stop[head]}" incoming_oid base_oid="" compare_base=false
-  local parent_words
-  if [[ "${stop[kind]}" == recreated-merge ]]; then
-    # Git may have combined multiple merge bases, so only stages 2 and 3
-    # are compared for a recreated merge.
-    incoming_oid="${stop[merge_head]}"
-  else
-    incoming_oid="${stop[oid]}"
-    compare_base=true
-    if ! parent_words=$(git rev-list --parents -n 1 "${stop[oid]}" | wc -w); then
-      printf "Error: Cannot read the replayed commit's parents (git rev-list failed). Run 'git status' to inspect the repository.\n" >&2
-      return 1
-    fi
-    if ((parent_words - 1 > 1)); then
-      printf "Error: The replayed commit %s has multiple parents; manual recovery is required. Run 'git status' to inspect it.\n" "${stop[oid]}" >&2
-      return 1
-    fi
-    if ((parent_words - 1 == 1)); then
-      # A root commit (zero parents) keeps base_oid EMPTY: stage 1 must be
-      # absent, matching only an absent base entry.
-      base_oid=$(git rev-parse --verify --quiet "${stop[oid]}^") || base_oid=""
-    fi
-  fi
+  # The stop's input commits (incoming side, replay base) are derived inside
+  # rbc_preflight_side from `stop` — the same derivation every caller uses.
 
   # The repository's object ID width, taken from the verified stopped commit.
   local oid_width=${#stop[oid]}
-
-  # --- per-stop plan: select entries, split resolvable vs blocked ---
-  local -a sel_paths=() sel_modes=() sel_oids=()
-  if ! rbc_select_entries "$snapshot" "$stage" "$oid_width" sel_paths sel_modes sel_oids; then
-    return 1
-  fi
-
-  # 'paths/modes/oids' are the RESOLVABLE slots; 'blocked' holds
-  # "<path>\t<reason>" entries that require manual resolution.
-  local -a paths=() modes=() oids=() blocked=()
+  # Loop/reason variables shared by the later checkout and packet loops.
   local i reason
-  _rbc_split_resolvable "$stage" sel_paths sel_modes sel_oids paths modes oids blocked
 
-  # --- preflight: stage-vs-input, index collisions, filesystem ---
-  if ! rbc_verify_stop_inputs "$snapshot" "$oid_width" "$head_oid" "$incoming_oid" \
-    "$compare_base" "$base_oid" "$tmp_dir" blocked; then
-    return 1
-  fi
+  # --- per-stop plan + preflight (ONE shared read-only unit; the `hug rb`
+  #     conflict guidance runs the exact same preflight per side) ---
+  local -a paths=() modes=() oids=() blocked=()
   local root=""
-  if ! _rbc_capture_root root; then
-    printf "Error: Cannot read the worktree root (git rev-parse failed). Run 'git status' to inspect the repository.\n" >&2
-    return 1
-  fi
-  if ! _rbc_run_collisions "$root" "$tmp_dir" paths blocked; then
+  if ! rbc_preflight_side "$side" "$snapshot" "$oid_width" stop "$tmp_dir" \
+    paths modes oids blocked root; then
     return 1
   fi
 
@@ -1303,17 +1531,12 @@ _rbc_resolve_once() {
     if ! rebase_read_stop "$snapshot" stop_post; then
       return 1
     fi
-    if ! rbc_select_entries "$snapshot" "$stage" "$oid_width" sel_paths sel_modes sel_oids; then
-      return 1
-    fi
-    blocked=()
-    _rbc_split_resolvable "$stage" sel_paths sel_modes sel_oids paths modes oids blocked
-    # Stage-vs-input still compares against the CAPTURED input commits.
-    if ! rbc_verify_stop_inputs "$snapshot" "$oid_width" "${stop[head]}" "$incoming_oid" \
-      "$compare_base" "$base_oid" "$tmp_dir" blocked; then
-      return 1
-    fi
-    if ! _rbc_run_collisions "$root" "$tmp_dir" paths blocked; then
+    # Re-run the ENTIRE preflight against the freshly read state. Passing the
+    # CAPTURED stop re-derives the input commit IDs the same way (the plan's
+    # post-confirmation recheck); a base that changed under a fixed stop OID
+    # surfaces as blocked entries, never as a silent pass.
+    if ! rbc_preflight_side "$side" "$snapshot" "$oid_width" stop "$tmp_dir" \
+      paths modes oids blocked root; then
       return 1
     fi
     if [[ ${#blocked[@]} -gt 0 ]]; then

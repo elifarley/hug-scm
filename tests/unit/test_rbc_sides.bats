@@ -1817,3 +1817,102 @@ _fixture_recreated_merge() {
   git diff --quiet HEAD^1 HEAD
   [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
 }
+
+# -----------------------------------------------------------------------------
+# Task 3: help and discovery
+#
+# The help surface must work where the side-pickers cannot: outside ANY
+# repository the user's entry points are `hug help rbc-current` /
+# `hug help rbc-other` (git-hughelp) and the installed `git-rbc-*` scripts'
+# own --help / --search-meta (command discovery). The help must explain the
+# SAME side mapping as the runtime banner (both Git checkout flags and both
+# index stages) and the --force script authorization.
+# -----------------------------------------------------------------------------
+
+@test "help/discovery: installed scripts answer --help and --search-meta outside a repo" {
+  cd "$BATS_TEST_TMPDIR"
+  run git-rbc-current --help
+  assert_success
+  # Both Git flags and both index stages (the shared side mapping).
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "index stage 3"
+  assert_output --partial "index stage 2"
+  # --force is the explicit script authorization.
+  assert_output --partial "--force"
+  assert_output --partial "script authorization"
+  # Flag documentation required by the plan.
+  assert_output --partial "the same index stage" # --all repeats an index stage
+  assert_output --partial "Preview the CURRENT stop" # --dry-run is a current-stop preview
+  assert_output --partial "Suppress ordinary progress" # --quiet
+  run git-rbc-current --search-meta
+  assert_success
+  assert_output --partial 'category = ["rebase"]'
+
+  run git-rbc-other --help
+  assert_success
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "index stage 3"
+  assert_output --partial "index stage 2"
+  assert_output --partial "--force"
+  assert_output --partial "script authorization"
+  assert_output --partial "the same index stage"
+  assert_output --partial "Preview the CURRENT stop"
+  assert_output --partial "Suppress ordinary progress"
+  run git-rbc-other --search-meta
+  assert_success
+  assert_output --partial 'category = ["rebase"]'
+}
+
+@test "help/discovery: hug help rbc-current and hug help rbc-other work outside a repo" {
+  cd "$BATS_TEST_TMPDIR"
+  run hug help rbc-current
+  assert_success
+  assert_output --partial "hug rbc-current"
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "script authorization"
+  run hug help rbc-other
+  assert_success
+  assert_output --partial "hug rbc-other"
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "script authorization"
+}
+
+@test "help/discovery: the picker help form works inside a repository (-h)" {
+  # `-h` is the green in-repo help form; the long `--help` form is intercepted
+  # by git's dispatcher (man routing — documented characterization in
+  # test_pathspec_conformance.bats "--help via dispatcher hits git man routing").
+  run hug rbc-current -h
+  assert_success
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "script authorization"
+  run hug rbc-other -h
+  assert_success
+  assert_output --partial "--theirs"
+  assert_output --partial "--ours"
+  assert_output --partial "script authorization"
+}
+
+@test "help/discovery: the rebase reference pins the shared side mapping" {
+  # Static markdown cannot source rbc_side_description, so pin the
+  # load-bearing strings here: the reference must keep "index stage 3"
+  # together with --theirs and "index stage 2" together with --ours (the
+  # same mapping the help, the banner, and rb's guidance print).
+  local doc="$BATS_TEST_DIRNAME/../../docs/commands/rebase.md"
+  [[ -f "$doc" ]] || {
+    echo "rebase reference missing at $doc" >&2
+    return 1
+  }
+  grep -Eq -- 'index stage 3.*--theirs|--theirs.*index stage 3' "$doc" || {
+    echo "rebase reference lost the stage 3 / --theirs side mapping" >&2
+    return 1
+  }
+  grep -Eq -- 'index stage 2.*--ours|--ours.*index stage 2' "$doc" || {
+    echo "rebase reference lost the stage 2 / --ours side mapping" >&2
+    return 1
+  }
+}

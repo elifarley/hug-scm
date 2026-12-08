@@ -59,8 +59,150 @@ count_backups() {
   assert_failure
   assert_output --partial "hug rbc"
   assert_output --partial "hug rba"
+  # Task 3: the conflict guidance names BOTH side-pickers with their Git
+  # checkout flags — the exact same side mapping the picker help, the runtime
+  # banner, and docs/commands/rebase.md print (rbc_side_description).
+  assert_output --partial "rbc-current"
+  assert_output --partial "--theirs"
+  assert_output --partial "rbc-other"
+  assert_output --partial "--ours"
   # Abort the paused rebase so teardown can clean up.
   git rebase --abort 2>/dev/null || true
+}
+
+@test "rb: modify/delete conflict offers only stage 2 (rbc-other) plus manual recovery" {
+  # The replayed commit DELETED x.txt while main edited it: stage 3 (the
+  # deleted side) does not exist at this stop, so rb's guidance must offer
+  # rbc-other (index stage 2, --ours) ONLY — the same read-only preflight the
+  # side-pickers run decides which sides may be offered. A fresh branch keeps
+  # the setup's own feature commit (which ADDS x.txt) out of the replay.
+  echo "base" > x.txt
+  git add x.txt
+  git commit -q -m "base x"
+  git checkout -q -b rmfeature
+  git rm -q x.txt
+  git commit -q -m "feature deletes x"
+  git checkout -q main
+  echo "conflict" > x.txt
+  git add x.txt
+  git commit -q -m "main edits x"
+  git checkout -q rmfeature
+
+  run hug rb main -y
+  assert_failure
+  assert_output --partial "rbc-other"
+  assert_output --partial "--ours"
+  assert_output --partial "stage 2"
+  assert_output --partial "hug rbc"
+  assert_output --partial "hug rba"
+  refute_output --partial "rbc-current"
+  refute_output --partial "--theirs"
+  git rebase --abort 2>/dev/null || true
+}
+
+@test "rb: apply-backend conflict gets stage-and-continue guidance, no side-pickers" {
+  # The apply backend has no recorded side stages the pickers could take, so
+  # the guidance must offer manual stage-and-continue only.
+  git config --local rebase.backend apply
+  git checkout -q main
+  echo "conflict" > x.txt
+  git add x.txt
+  git commit -q -m "main conflicting"
+  git checkout -q feature
+
+  run hug rb main -y
+  assert_failure
+  assert_output --partial "hug rbc"
+  assert_output --partial "hug rba"
+  assert_output --partial "hug a" # stage-and-continue guidance
+  refute_output --partial "rbc-current"
+  refute_output --partial "rbc-other"
+  git rebase --abort 2>/dev/null || true
+  git config --local --unset rebase.backend
+}
+
+@test "rb: generic rebase failure keeps Git's error and omits active-rebase guidance" {
+  # A fixture git shim refuses exactly `git rebase main` and delegates
+  # everything else. The failure happens BEFORE any rebase state exists, so
+  # the guidance must keep the real error and offer NO recovery that requires
+  # an active rebase (hug rbc / hug rba / the side-pickers).
+  #
+  # WHY GIT_EXEC_PATH and not PATH alone: git prepends its exec-path to the
+  # PATH a subcommand child sees, and on Debian/Ubuntu that exec-path carries
+  # a full `git` binary — so inside git-rb the real git would win (the same
+  # interception problem the resolver shim in test_rbc_sides.bats solves).
+  # Mirroring the exec-path and overriding GIT_EXEC_PATH reaches every call.
+  git checkout -q feature
+  local real real_exec shim_dir
+  real="$(type -P git)"
+  real_exec="$(git --exec-path)"
+  shim_dir="$BATS_TEST_TMPDIR/rb-git-shim"
+  rm -rf "$shim_dir"
+  mkdir -p "$shim_dir"
+  # Mirror the real exec-path so git's own dispatch keeps working.
+  ln -s "$real_exec"/* "$shim_dir"/ 2> /dev/null
+  rm -f "$shim_dir/git" # drop the mirrored git; the shim replaces it
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'real=%q\n' "$real"
+    printf 'if [[ "$1" == rebase && "$2" == main ]]; then\n'
+    printf '  echo "shim: refusing rebase onto main" >&2\n'
+    printf '  exit 121\n'
+    printf 'fi\n'
+    printf 'exec "$real" "$@"\n'
+  } > "$shim_dir/git"
+  chmod +x "$shim_dir/git"
+
+  run env GIT_EXEC_PATH="$shim_dir" hug rb main -y
+  assert_failure
+  assert_output --partial "shim: refusing rebase"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  refute_output --partial "rbc-current"
+  refute_output --partial "rbc-other"
+}
+
+@test "rb: autostash pop conflict exits 1 with recovery, no success or continuation hint" {
+  # The feature commit changes a.txt while main AND the dirty topic worktree
+  # change b.txt (the worktree edit stays unstaged). rebase.autoStash carries
+  # the edit and its re-application conflicts AFTER Git has finished the
+  # replay: Git exits 0, removes the rebase state, keeps the stash, and
+  # leaves b.txt unmerged (probed on Git 2.43.0). rb must report recovery
+  # with exit 1 and offer no rebase-continuation (there is none) and no
+  # success hint.
+  git checkout -q main
+  echo "base-a" > a.txt
+  echo "base-b" > b.txt
+  git add a.txt b.txt
+  git commit -q -m "base files"
+  # A fresh branch from the shared base keeps the setup's own feature commit
+  # (which adds x.txt) out of this replay.
+  git checkout -q -b autostash-feature
+  echo "feature-a" > a.txt
+  git commit -q -am "feature changes a"
+  git checkout -q main
+  echo "main-b" > b.txt
+  git commit -q -am "main changes b"
+  git checkout -q autostash-feature
+  echo "dirty-b" > b.txt
+  git config --local rebase.autoStash true
+
+  run hug rb main -f --no-backup
+  [[ "$status" -eq 1 ]]
+  # The feature commit WAS rebased onto main.
+  [[ "$(git log -1 --format=%s)" == "feature changes a" ]]
+  [[ "$(git show HEAD:a.txt)" == "feature-a" ]]
+  # Git saved the stash (its autostash pop conflicted) and b.txt is unmerged.
+  [[ -n "$(git stash list)" ]]
+  [[ "$(git diff --name-only --diff-filter=U)" == "b.txt" ]]
+  [[ ! -d "$(git rev-parse --git-path rebase-merge)" ]]
+  [[ ! -d "$(git rev-parse --git-path rebase-apply)" ]]
+  # A recovery message — but no rebase-continuation and no success hint.
+  assert_output --partial "git status"
+  refute_output --partial "hug rbc"
+  refute_output --partial "hug rba"
+  refute_output --partial "successful"
+  refute_output --partial "Rebase complete"
 }
 
 # -----------------------------------------------------------------------------

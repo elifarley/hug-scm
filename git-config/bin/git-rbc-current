@@ -21,23 +21,31 @@ USAGE:
     hug rbc-current [--all] [--dry-run] [--quiet] [-y, --yes] [-f, --force] [-h, --help]
 
 OPTIONS:
-    --all          Also apply the same side at every LATER conflict (replayed commits and
-    recreated merges) until Git finishes or needs your input
-    --dry-run      Show the selected side and the unresolved paths without touching
-    anything (files, index, refs, and rebase state)
+    --all          Repeat the SAME side at every LATER conflict — the same index stage
+    at replayed commits AND recreated merges — until Git finishes or needs your input
+    --dry-run      Preview the CURRENT stop only: the side, the unresolved paths, and
+    the paths that need manual resolution; nothing is touched (files, index, refs,
+    and rebase state)
     --quiet        Suppress ordinary progress; previews, prompts, and errors stay visible
     -y, --yes      NOT sufficient here: this is a danger-tier action (exit 3; use --force)
-    -f, --force    Authorize non-interactively (scripts); all conflict checks stay in effect
+    -f, --force    Explicit script authorization; all conflict and preflight checks
+    stay in effect
     -h, --help     Show this help
 
 DESCRIPTION:
-    Both commands operate on the Git rebase paused in the INVOKING worktree, from any
-    subdirectory (conflicts anywhere in that worktree are covered).
-    Side: current — the commit being replayed (index stage 3, git checkout --theirs);
-    in a recreated merge, the side being merged into the rebased HEAD.
+    Both side-pickers operate on the Git rebase paused in the INVOKING worktree, from
+    any subdirectory (conflicts anywhere in that worktree are covered).
+    Side mapping (one shared wording — the runtime banner, 'hug rb' conflict
+    guidance, and docs/commands/rebase.md say it exactly the same way):
+      $(rbc_side_description current)
+      $(rbc_side_description other)
     Each choice applies to the ENTIRE unresolved file: edits to parts of the file
     outside the conflicting hunks are discarded. Already staged changes on other
     paths are left to Git's normal rebase --continue behavior.
+    A side is offered only where it can resolve EVERY path at the stop; a side with
+    a missing stage (for example the deleted side of a modify/delete conflict) is
+    refused, listing the paths that need manual resolution. Apply-backend rebases
+    are not supported: resolve and stage the files manually, then run 'hug rbc'.
     Because a side pick can overwrite hand edits to conflicted files, this is a
     danger-tier action: interactively you must type "resolve"; scripts pass --force.
     The rebase pauses again if a later commit conflicts; rerun with --all to repeat
@@ -50,7 +58,7 @@ EXAMPLES:
     hug rbc-current --all -f     # Repeat the same side until the rebase completes
 
 SEE ALSO:
-    hug rbc-other    Take the other side (the rebased history so far; stage 2)
+    hug rbc-other    Take the other side (index stage 2, git checkout --ours)
     hug rbc          Continue after resolving a conflict manually
     hug rba          Abort the rebase
 EOF

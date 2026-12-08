@@ -502,11 +502,15 @@ hug rbi [commit]      # Interactive rebase (default root)
 hug rbc               # Continue rebase
 hug rba               # Abort rebase
 hug rbs               # Skip commit in rebase
+hug rbc-current       # Conflict side pick: take the commit being replayed (index stage 3, git checkout --theirs)
+hug rbc-other         # Conflict side pick: take the rebased history so far (index stage 2, git checkout --ours)
 hug m <branch>        # Squash-merge branch (no commit)
 hug mff <branch>      # Fast-forward merge (or: hug mff <branch> <target>)
 hug mkeep <branch>    # Merge with no fast-forward (create commit)
 hug ma                # Abort merge
 ```
+
+The side pickers are danger-tier: confirm interactively by typing `resolve`, or pass `-f` / `--force` in scripts. See the [rebase reference](docs/commands/rebase.md) for the side mapping, stop eligibility, and recovery.
 
 #### Push/Pull (`bpush`, etc.)
 
