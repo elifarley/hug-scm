@@ -59,13 +59,19 @@ This is a powerful tool and should be used with care, especially on branches sha
 
 ## Rebase Conflict Workflow
 
-> [!TIP] 💡 Key Concept: "Current" Branch vs. "Other" Branch
-> When a rebase stops for a conflict, you must understand which version is which:
+> [!TIP] 💡 Key Concept: Which side is "current"?
+> At a paused rebase, the two conflict stages have precise meanings, and the
+> side-pickers name them the same way everywhere — command help, runtime
+> banner, `hug rb` conflict guidance, and this page:
 >
-> - **Current** Branch: The changes from the branch you are on and rebasing (e.g., `my-feature`). This is **your** code.
-> - **Other** Branch: The changes from the branch you are rebasing *onto* (e.g., `main`). This is the **incoming** code.
->
-> Our `rbc-current` and `rbc-other` commands use this logic to resolve conflicts for you.
+> - **`rbc-current`** — the commit being **replayed** right now (index stage 3,
+>   `git checkout --theirs`). While `hug rb main` replays your feature commits,
+>   that is your feature side. In a recreated merge (`--rebase-merges`), it is
+>   the side being merged into the current rebased `HEAD`.
+> - **`rbc-other`** — the **rebased history so far** (index stage 2,
+>   `git checkout --ours`): the target branch plus every commit already
+>   replayed before this one. In a recreated merge, it is the current rebased
+>   `HEAD` side.
 
 The following commands are used when a rebase is **paused** due to a conflicting commit.
 
@@ -78,17 +84,38 @@ The following commands are used when a rebase is **paused** due to a conflicting
 ### `hug rbs`
 -   **Description**: Skips the current commit and continues with the rebase. This is rarely needed but can be useful if a commit's changes are no longer relevant.
 
-### `hug rbc-current [--all]`
--   **Description**: Resolves a conflicting commit by automatically choosing the version from your **current** branch.
--   **Behavior**:
-    - **Without `--all`**: Resolves all conflicts in *one* commit with **your** changes, stages them, and **continues** to the next commit (which may also have conflicts).
-    - **With `--all`**: Resolves all conflicts in **ALL** conflicting commits of this rebase operation, applying the **same strategy** to them all, allowing it to run to completion automatically.
+### `hug rbc-current [--all]` / `hug rbc-other [--all]`
+-   **Description**: Resolve the conflict paused in your worktree by taking one recorded side, then let Git continue.
 
-### `hug rbc-other [--all]`
--   **Description**: Resolves a conflicting commit by automatically choosing the version from the **other** (target) branch (e.g., `main`).
+-   **Side selection** — the two commands map to Git's conflict stages:
+
+    | Command | Ordinary commit replay | Merge being recreated by `--rebase-merges` |
+    | --- | --- | --- |
+    | `hug rbc-current` | The commit being replayed (`--theirs`, index stage 3) | The side being merged into the current rebased `HEAD` (`--theirs`, stage 3) |
+    | `hug rbc-other` | The rebased history so far (`--ours`, index stage 2) | The current rebased `HEAD` side of the merge (`--ours`, stage 2) |
+
 -   **Behavior**:
-    - **Without `--all`**: Resolves all conflicts in *one* commit with the **incoming** changes, stages them, and **continues** to the next commit (which may also have conflicts).
-    - **With `--all`**: Resolves all conflicts in **ALL** conflicting commits of this rebase operation, applying the **same strategy** to them all, allowing it to run to completion automatically.
+    - **Without `--all`**: resolves every unresolved path at the **current** stop, stages the recorded blobs, and asks Git to continue once. If Git pauses again at a later conflict, rerun the picker.
+    - **With `--all`**: repeats the same side — the same index stage — at every **later** conflict (replayed commits and recreated merges alike) until Git finishes or needs your input.
+    - **Whole-file replacement**: each conflicted file is replaced **entirely** by the chosen side. Edits to parts of the file outside the conflicted hunks are discarded. Already staged changes on other paths are left to Git's normal `rebase --continue` behavior.
+
+-   **Scope**: the **entire invoking worktree**, even when you run the command from a subdirectory (including via `hug -C`). Conflicts anywhere in that worktree are covered, and the rebase being resolved is the one paused in *that* worktree — a sibling worktree's rebase or merge is never touched.
+
+-   **Eligibility and pauses**: the pickers drive a merge-backend rebase paused at an ordinary replayed commit (`pick`/`reword`/`squash`/`fixup`, including a conflict inside an `edit` before its deliberate pause) or at a recreated merge. They **refuse** — listing the paths that need manual resolution — when the chosen side has no usable entry (for example the deleted side of a modify/delete conflict), when a path holds a gitlink or unsupported mode, when stages were relocated by a rename, or when a directory/file collision would be displaced. Stops that are not conflicts at all — a deliberate `edit` or `break` pause, a nested merge/cherry-pick/revert/`git am`, an already-resolved or empty stop — are left in place for manual recovery.
+
+-   **The apply-backend boundary**: an apply-backend rebase (`git rebase --apply`, or `rebase.backend=apply`) keeps stage 1–3 records in the index like a merge, but carries no merge-backend sequencer metadata for the pickers to verify against, so the pickers refuse it even though the conflict looks identical in `git status`. Resolve and stage the files manually, then run `hug rbc`. Standalone `git am` conflicts are likewise left to `git am --continue` / `git am --abort`.
+
+-   **Preview before you decide** — `--dry-run` shows the side, the unresolved paths, and any paths that need manual resolution at the current stop, without touching files, the index, refs, or rebase state:
+
+    ```shell
+    # Preview what the "current" side would do at this stop
+    hug rbc-current --dry-run
+
+    # Take the "other" side here AND at every later conflict, non-interactively
+    hug rbc-other --all -f
+    ```
+
+-   **Safety — how scripts pass `-f`**: taking a side can overwrite hand edits to conflicted files, so this is a danger-tier action. Interactively you confirm by typing `resolve` (once per invocation). Non-interactive callers pass `-f` / `--force` (or set `HUG_FORCE=true`); `-y` alone is refused with exit 3. `--quiet` suppresses ordinary progress, while previews, prompts, and errors stay visible. All conflict and preflight checks remain in effect under `--force`.
 
 ## Resolving Conflicts with `rbc-current` and `rbc-other`
 
@@ -118,11 +145,11 @@ hint: See "git help rebase" for details.
 
 ### Step 2: Choose a Resolution Strategy
 
-Now, you have a choice. Do you want to keep the version of the file from your feature branch (`current`) or the version from `main` (`other`)?
+Now, you have a choice: the version **incoming** at this stop (the commit being replayed — `current`) or the version **replayed so far** (`other`). In this tutorial `hug rb main` replays a single feature commit, so `current` happens to be your feature edit and `other` happens to be `main`'s version — for the general mapping (including recreated merges), see the [Key Concept above](#rebase-conflict-workflow).
 
 #### Option A: Keep Your Changes with `rbc-current`
 
-If you want to resolve the conflict by keeping the changes from your current branch (`feature/rebase-conflict-demo`), use `rbc-current`.
+If you want to resolve the conflict by keeping the incoming version — here, the changes from your current branch (`feature/rebase-conflict-demo`) — use `rbc-current`.
 
 ```shell
 hug rbc-current
@@ -135,7 +162,7 @@ $ cat conflict.txt
 This is a line from the feature branch.
 ```
 
-#### Option B: Take Incoming Changes with `rbc-other`
+#### Option B: Keep the Replayed-so-far Version with `rbc-other`
 
 If you made a mistake, you can always undo the rebase and try again.
 
@@ -143,7 +170,8 @@ If you made a mistake, you can always undo the rebase and try again.
 # Undo the last operation (the rebase)
 hug undo
 
-# Now, let's try again, but this time we'll keep the 'other' version
+# Now, let's try again, but this time we'll take the version replayed so
+# far ('other' — here, main's edit)
 hug rb main
 # ... conflict message appears again ...
 

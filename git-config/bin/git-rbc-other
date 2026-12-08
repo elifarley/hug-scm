@@ -15,62 +15,98 @@ set -euo pipefail # Exit on error, undefined vars, pipe failures
 
 show_help() {
   cat << EOF
-hug rbc-other: Resolve the present rebase conflict by picking the "other" branch (target branch / incoming changes) version.
+hug rbc-other: Take the "other" side at the rebase conflict paused in this worktree.
 
 USAGE:
-    hug rbc-other [--all] [--quiet] [-h, --help]
+    hug rbc-other [--all] [--dry-run] [--quiet] [-y, --yes] [-f, --force] [-h, --help]
 
 OPTIONS:
-    --all          Resolve conflicts in current commit and automatically apply the same strategy (pick other) to all remaining
-    conflicting commits, completing the rebase
-    --quiet        Suppress output (sets HUG_QUIET=T)
+    --all          Repeat the SAME side at every LATER conflict — the same index stage
+    at replayed commits AND recreated merges — until Git finishes or needs your input
+    --dry-run      Preview the CURRENT stop only: the side, the unresolved paths, and
+    the paths that need manual resolution; nothing is touched (files, index, refs,
+    and rebase state)
+    --quiet        Suppress ordinary progress; previews, prompts, and errors stay visible
+    -y, --yes      NOT sufficient here: this is a danger-tier action (exit 3; use --force)
+    -f, --force    Explicit script authorization; all conflict and preflight checks
+    stay in effect
     -h, --help     Show this help
 
 DESCRIPTION:
-    During a rebase, one or more commits from the current branch being rebased may conflict with changes from the other branch.
-    'rbc-other' picks the version from the other branch (target branch / incoming changes).
-    This affects all conflicting files in the current commit being rebased.
-    USe --all to finish the entire rebase using this same choice.
-    WARNING: This may discard your changes. Ensure you understand the conflict before using --all.
+    Both side-pickers operate on the Git rebase paused in the INVOKING worktree, from
+    any subdirectory (conflicts anywhere in that worktree are covered).
+    Side mapping (one shared wording — the runtime banner, 'hug rb' conflict
+    guidance, and docs/commands/rebase.md say it exactly the same way):
+      $(rbc_side_description current)
+      $(rbc_side_description other)
+    Each choice applies to the ENTIRE unresolved file: edits to parts of the file
+    outside the conflicting hunks are discarded. Already staged changes on other
+    paths are left to Git's normal rebase --continue behavior.
+    A side is offered only where it can resolve EVERY path at the stop; a side with
+    a missing stage (for example the deleted side of a modify/delete conflict) is
+    refused, listing the paths that need manual resolution. Apply-backend rebases
+    are not supported: resolve and stage the files manually, then run 'hug rbc'.
+    Because a side pick can overwrite hand edits to conflicted files, this is a
+    danger-tier action: interactively you must type "resolve"; scripts pass --force.
+    The rebase pauses again if a later commit conflicts; rerun with --all to repeat
+    the same choice automatically. To abort instead, run 'hug rba'.
 
 EXAMPLES:
-    hug rbc-other            # Resolve current conflicting commit with other (target) changes and continue
-    hug rbc-other --all      # Resolve all remaining conflicts with other changes
+    hug rbc-other --dry-run     # Preview the side and paths at the current stop
+    hug rbc-other               # Take the other side after typing "resolve"
+    hug rbc-other -f            # Take it non-interactively (scripts)
+    hug rbc-other --all -f      # Repeat the same side until the rebase completes
 
 SEE ALSO:
-    hug rbc-current  Pick the current (your) branch version
-    hug rbc          Standard rebase
+    hug rbc-current  Take the current side (index stage 3, git checkout --theirs)
+    hug rbc          Continue after resolving a conflict manually
+    hug rba          Abort the rebase
 EOF
 }
 
-# Parse common flags (--quiet, -h|--help)
-eval "$(parse_common_flags "$@")"
-
-# Parse custom flags
+# Consume the exact --all token BEFORE parse_common_flags: an unknown --all
+# would push the common parser into its fallback, where combined short
+# flags like -fq are never expanded (they reach the resolver unparsed).
+# STOP AT `--`: everything after the end-of-options separator is positional
+# DATA, and this resolver takes no paths — so a flag-looking token after it
+# (e.g. `-- --all`) must reach the leftover-args check below and be rejected
+# BY NAME, never silently authorize a wider run.
 finish_all=false
+remaining=()
+positional=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --all)
     finish_all=true
-    shift
     ;;
-  *) error "Unknown option: $1. See 'hug rbc-other --help'." ;;
+  --)
+    shift
+    positional+=("$@")
+    break
+    ;;
+  *)
+    remaining+=("$1")
+    ;;
   esac
+  shift
 done
+if [[ ${#positional[@]} -gt 0 ]]; then
+  # Everything AFTER `--` is positional DATA, and this resolver takes no
+  # paths: reject the first post-separator token BY NAME. Tokens BEFORE
+  # the separator stay ordinary flags (`-f --` is `-f`), so this rejection
+  # never touches a documented invocation.
+  error "Unknown option: ${positional[0]}. See 'hug rbc-other --help'."
+fi
+set -- ${remaining[@]+"${remaining[@]}"}
 
-check_git_repo
-abort_if_no_rebase_conflict
-strategy="other"
+# Parse common flags (--dry-run, -f|--force, -y|--yes, -q|--quiet, -h|--help)
+eval "$(parse_common_flags "$@")"
 
-if $finish_all; then
-  info "Resolving all remaining rebase conflicts with other (target branch) version."
-  rebase_finish_all "$strategy" ||
-    error "Failed to finish rebase automatically."
-
-  success "Rebase completed successfully (all conflicts resolved with other version)."
-  exit
+if [[ $# -gt 0 ]]; then
+  error "Unknown option: $1. See 'hug rbc-other --help'."
 fi
 
-info "Resolving 1 rebase conflicting commit with $strategy version."
-rebase_pick "$strategy" ||
-  error "Failed to resolve conflict."
+check_git_repo
+
+# One shared resolver owns state comparison, authorization, and continuation.
+rbc_resolve other "$finish_all" "${dry_run:-false}"

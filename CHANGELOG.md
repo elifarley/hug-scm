@@ -2,6 +2,21 @@
 
 All notable changes to the Hug SCM project will be documented in this file.
 
+## [1.21.0.0] - 2026-12-08
+
+### Added
+
+- Rebase conflict side selection: `hug rbc-current` takes the commit being replayed (stage 3, git's `--theirs`) and `hug rbc-other` takes the rebased history so far (stage 2, git's `--ours`) — in your primary checkout AND in linked worktrees, from any subdirectory, resolving the whole worktree even when the conflict sits outside your current directory. `--all` repeats the same side at every later conflict until the rebase finishes or needs you; `--dry-run` previews without touching anything; `-f` authorizes scripts (plain `-y` exits 3 with a pointer to `--force`).
+- Resolution you can trust. The chosen side is staged byte-for-byte (mode and content), the stop is re-verified before checkout, index publication, and continuation, and a directory/file collision halts the run for manual resolution with the conflict still paused; an unrelated path you staged yourself rides Git's own continuation. Recreated merges (`--rebase-merges`) keep both parents, empty picks follow the rebase's own drop/keep policy with signing-aware recovery commands, and deliberate `edit`/`break` pauses report Git's own status instead of a fake failure.
+- `hug rb` now reports what actually happened after a rebase. Success means the index is truly clean; side-picker suggestions appear only when every conflicted path can be resolved by that side; apply-backend rebases get stage-and-continue guidance; and a rebase that ends with conflicts still unmerged — the case an autostash pop used to hide — fails honestly instead of printing a fake success.
+- Documentation: the rebase command reference explains the two sides, whole-file replacement, eligibility and pause behavior, and scripting with `--force` (`docs/commands/rebase.md`); the README rebase list names both pickers.
+
+### Fixed
+
+- `hug rbc-current` / `hug rbc-other` refused to run at every conflict inside a linked worktree ("A rebase is already in progress"), making side selection impossible exactly where worktrees are used; they now operate on the invoking worktree only.
+- `hug rb` could report success while the index still held unresolved conflicts — after an autostash pop conflict, `git rebase` exits 0 and removes the rebase state, and the old code took Git's word for it. It now exits 1 with recovery guidance in that case.
+- The start guard no longer tells you to run `hug rbc` for a standalone `git am` (or `git merge`/`cherry-pick`/`revert`) conflict that a rebase cannot continue; mail operations get `git am --continue`/`--abort`, and standalone operations get their matching Git command.
+
 ## [1.20.0.0] - 2026-09-13
 
 ### Added

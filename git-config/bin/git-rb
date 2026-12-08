@@ -36,7 +36,9 @@ DESCRIPTION:
       - Default (backup ON)   ⇒ warn-tier
       - --no-backup           ⇒ danger-tier
     A backup branch is created AFTER you authorize, so cancelling leaves nothing behind.
-    If conflicts occur, the rebase pauses; use 'hug rbc' to continue, 'hug rba' to abort.
+    If conflicts occur, the rebase pauses; Hug offers the side-pickers that can
+    resolve the stop ('hug rbc-current' / 'hug rbc-other') plus manual recovery
+    ('hug rbc' to continue, 'hug rba' to abort).
 
 EXAMPLES:
     hug rb main                    # Rebase onto main (backup, warn-tier prompt)
@@ -47,8 +49,8 @@ EXAMPLES:
 SEE ALSO:
     hug rba        Abort the current rebase
     hug rbc        Continue rebase after manual conflict resolution
-    hug rbc-current Pick current branch version for conflicts
-    hug rbc-other  Pick target branch version for conflicts
+    hug rbc-current $(rbc_side_description current)
+    hug rbc-other  $(rbc_side_description other)
 EOF
 }
 
@@ -186,24 +188,16 @@ hug_rb() {
   local rebase_status=0
   git rebase "$target_branch" || rebase_status=$?
 
-  if [[ $rebase_status -eq 0 ]]; then
-    success "Rebase onto '$target_branch' successful."
-    if [[ -n "$backup_name" ]]; then
-      tip "Backup available at: $backup_name (can be deleted if no longer needed)."
-    fi
-    return 0
-  else
-    # Resurrected branch: previously, `set -e` killed the script here on
-    # conflict and this guidance never printed. Now it does.
-    warn "Rebase paused due to conflict or error."
-    warn "  Resolve conflicts and run 'hug rbc' to continue."
-    warn "  Or use 'hug rbc-current --all' / 'hug rbc-other --all' to auto-resolve all with one side."
-    warn "  To abort, run 'hug rba'."
-    if [[ -n "$backup_name" ]]; then
-      tip "Backup available at: $backup_name"
-    fi
-    return "$rebase_status"
-  fi
+  # Outcome classification lives in the shared library (rb_report_outcome):
+  # it reads the CURRENT worktree state after Git returns — whatever its
+  # status — and reports success only with Git status 0, no active operation,
+  # and no unmerged entries. At an eligible stop it offers only the sides
+  # that pass the same read-only preflight the side-pickers run (so a side
+  # with a missing stage is never offered); residual conflicts after apparent
+  # success (e.g. a conflicting autostash re-application) return 1 with
+  # recovery guidance and no continuation or success hint; a generic failure
+  # keeps Git's error and suggests no rebase-state-dependent recovery.
+  rb_report_outcome "$target_branch" "$rebase_status" "$backup_name"
 }
 
 hug_rb "$target_branch" "$no_backup"
