@@ -73,16 +73,15 @@ EOF
 # BY NAME, never silently authorize a wider run.
 finish_all=false
 remaining=()
-args_ended=false
+positional=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --all)
     finish_all=true
     ;;
   --)
-    args_ended=true
     shift
-    remaining+=("$@")
+    positional+=("$@")
     break
     ;;
   *)
@@ -91,24 +90,20 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-if [[ $args_ended == true ]]; then
-  # Everything after `--` is positional DATA, and this resolver takes no
-  # paths: reject the first one BY NAME instead of re-parsing it as flags.
-  # Feeding these tokens back through parse_common_flags would let
-  # `rbc-other -f -- -f` silently authorize danger-tier force - the
-  # exact failure the boundary exists to prevent.
-  if [[ ${#remaining[@]} -gt 0 ]]; then
-    error "Unknown option: ${remaining[0]}. See 'hug rbc-other --help'."
-  fi
-else
-  set -- ${remaining[@]+"${remaining[@]}"}
+if [[ ${#positional[@]} -gt 0 ]]; then
+  # Everything AFTER `--` is positional DATA, and this resolver takes no
+  # paths: reject the first post-separator token BY NAME. Tokens BEFORE
+  # the separator stay ordinary flags (`-f --` is `-f`), so this rejection
+  # never touches a documented invocation.
+  error "Unknown option: ${positional[0]}. See 'hug rbc-other --help'."
+fi
+set -- ${remaining[@]+"${remaining[@]}"}
 
-  # Parse common flags (--dry-run, -f|--force, -y|--yes, -q|--quiet, -h|--help)
-  eval "$(parse_common_flags "$@")"
+# Parse common flags (--dry-run, -f|--force, -y|--yes, -q|--quiet, -h|--help)
+eval "$(parse_common_flags "$@")"
 
-  if [[ $# -gt 0 ]]; then
-    error "Unknown option: $1. See 'hug rbc-other --help'."
-  fi
+if [[ $# -gt 0 ]]; then
+  error "Unknown option: $1. See 'hug rbc-other --help'."
 fi
 
 check_git_repo

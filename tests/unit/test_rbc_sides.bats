@@ -433,21 +433,49 @@ snapshot_conflict() {
   assert_failure
   assert_output --partial "Unknown option"
 
-  # A RECOGNIZED flag after `--` must also be rejected BY NAME: re-parsing
-  # post-`--` tokens through parse_common_flags would let `-f` authorize
-  # danger-tier force without the typed confirmation (pass-2 red-team
-  # live-probed this against the first boundary fix).
+  # A RECOGNIZED flag AFTER `--` is rejected BY ITS OWN NAME (it is
+  # positional data, never a flag); a recognized flag BEFORE `--` keeps
+  # working (conventional getopt: `-f --` is `-f`), and a mixed case names
+  # the post-separator token, not the pre-separator flag.
   run hug -C "$LINKED/nested" rbc-current -f -- -f
   assert_failure
   assert_output --partial "Unknown option: -f"
   run hug -C "$LINKED/nested" rbc-other -f -- --dry-run
   assert_failure
-  # The first leftover is named (getopt semantics: -f is the first operand).
-  assert_output --partial "Unknown option: -f"
+  assert_output --partial "Unknown option: --dry-run"
 
   # Nothing was resolved by any of the misfires.
   after=$(snapshot_conflict "$LINKED" first.txt REBASE_HEAD)
   [[ "$before" == "$after" ]]
+}
+
+@test "flag parsing: a bare -- after flags is a valid invocation (getopt semantics)" {
+  # Value: protects=the end-of-options stop's positive contract in
+  #   git-rbc-current/git-rbc-other (flags before `--` parse; the separator
+  #   itself is consumed; the live resolution runs);
+  #   fails_when=the boundary fix over-rejects — naming a PRE-separator
+  #   flag (e.g. `-f`) as unknown whenever a `--` is present, as the first
+  #   boundary revision did (live-verified regression: `-f --` exited 1
+  #   with "Unknown option: -f");
+  #   why_new=the rejection row only pins that post-`--` tokens refuse; the
+  #   valid-invocation half of the contract had no test, so the over-reject
+  #   regression slipped through it;
+  #   seam=none; no_claim=does not pin parse_common_flags' own -- handling.
+  _fixture_linked_paused
+
+  run hug -C "$LINKED/nested" rbc-current -f --
+  assert_failure
+  assert_output --partial "Resolving"
+  refute_output --partial "Unknown option"
+
+  # The resolution actually ran: first.txt took stage 3 and the rebase
+  # paused at the second conflict. rbc-other -f then completes it.
+  run git -C "$LINKED" show HEAD:first.txt
+  assert_success
+  assert_output "topic-first"
+  run hug -C "$LINKED/nested" rbc-other -f --
+  assert_success
+  assert_output --partial "Rebase complete"
 }
 
 # #############################################################################
