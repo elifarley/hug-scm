@@ -62,6 +62,14 @@ def help_search_cache(tmp_path, monkeypatch) -> Path:
     there, per test. A test that names its own `cache_dir` (outside that
     directory) keeps full control of its file.
 
+    COST: an in-process `main()` call that names neither --bin-dir nor
+    --cache-dir collects cold, because help_search collects for every mode
+    before it branches and the stand-in starts empty. Such a call used to
+    read the real cache, whose rows at that point were whatever earlier
+    tests had written there — fixture rows, as often as not. CI never had a
+    warm cache either, so this only makes a local run match CI: the full
+    Python suite measures the same with and without this guard.
+
     Returns the stand-in directory, for tests that assert where a write landed.
     """
     import help_search

@@ -431,8 +431,8 @@ class TestDefaultCacheIsolation:
 
     # Value: protects=the developer's real search-meta.cache, which every `hug help /` and
     #   every card hint reads, against fixture rows from in-process collection;
-    #   fails_when=the conftest guard stops redirecting collect_metadata's saves, so a
-    #   fixture row replaces the real cache;
+    #   fails_when=the conftest guard stops redirecting collect_metadata's saves, so this
+    #   test's sentinel row lands in the real cache;
     #   why_new=ten call sites omitted cache_dir and each silently overwrote the real
     #   cache (observed: 98 real entries became one `git-a` fixture row);
     #   seam=none (a real collection over a fixture bin dir);
@@ -442,24 +442,26 @@ class TestDefaultCacheIsolation:
     ):
         import help_search
 
-        real_cache = Path(help_search._DEFAULT_CACHE_DIR) / help_search._CACHE_FILENAME
-        before = real_cache.read_bytes() if real_cache.exists() else None
+        sentinel = "cache-guard-sentinel"
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         script = bin_dir / "git-a"
-        script.write_text("""#!/usr/bin/env bash
-	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
-	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+        script.write_text(f"""#!/usr/bin/env bash
+	test "${{1:-}}" = '--search-meta' && {{ printf 'category = ["staging"]\n'; exit 0; }}
+	test "${{1:-}}" = '--help' && {{ printf 'hug a: Stage tracked files. {sentinel}\\n'; exit 0; }}
 """)
         script.chmod(0o755)
 
         collect_metadata(bin_dir, use_cache=False)  # no cache_dir: the default
 
-        # Positive evidence first: a save happened, and it landed in the stand-in.
-        assert (help_search_cache / "search-meta.cache").is_file()
-        # The real file is byte-identical — or still absent, on a machine without one.
-        after = real_cache.read_bytes() if real_cache.exists() else None
-        assert after == before
+        # Positive evidence first: the save happened, and it landed in the stand-in.
+        assert sentinel in (help_search_cache / "search-meta.cache").read_text()
+        # And this test's row never reached the real file. The assertion is about the
+        # row, not about the file's bytes: a `hug help` running in another terminal may
+        # legitimately rewrite the real cache while this test runs, and that must not
+        # fail it.
+        real_cache = Path(help_search._DEFAULT_CACHE_DIR) / help_search._CACHE_FILENAME
+        assert sentinel not in (real_cache.read_text() if real_cache.exists() else "")
 
 
 class TestSearchKeyword:
