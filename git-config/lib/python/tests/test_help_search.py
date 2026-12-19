@@ -352,8 +352,25 @@ class TestCollectMetadataProbeDirectory:
         assert wtc and wtc[0].description == "Creates a worktree."
         assert not elsewhere.exists()  # nothing was written to $GIT_DIR
 
-    def test_hanging_git_degrades_to_the_caller_directory(self, tmp_path, monkeypatch):
-        """A wedged git degrades quietly — the help path must not hang."""
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            pytest.param("hanging git", id="hanging-git"),
+            pytest.param("missing git", id="missing-git-binary"),
+            pytest.param("unwritable temp dir", id="unwritable-temp-dir"),
+        ],
+    )
+    def test_unavailable_git_or_temp_dir_degrades_to_the_caller_directory(
+        self, tmp_path, monkeypatch, failure
+    ):
+        """A hanging or missing git, or a temp dir that cannot be created,
+        degrades quietly — the help path must not hang or raise.
+
+        Each case removes one assumption collect_metadata makes about its
+        environment. All three share the one exit — probe from the caller's
+        directory — so the gated script is honestly absent rather than the
+        call failing.
+        """
         import help_search
 
         outside = tmp_path / "outside"
@@ -383,14 +400,26 @@ class TestCollectMetadataProbeDirectory:
 	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
 """)
         plain.chmod(0o755)
-        real_run = help_search.subprocess.run
 
-        def hanging_git_run(cmd, *args, **kwargs):
-            if cmd[0] == "git":
-                raise subprocess.TimeoutExpired(cmd, 5)
-            return real_run(cmd, *args, **kwargs)
+        if failure == "unwritable temp dir":
+            # e.g. a full or read-only TMPDIR: no throwaway repository to probe in.
+            def failing_mkdtemp(*args: object, **kwargs: object) -> str:
+                raise OSError("No space left on device")
 
-        monkeypatch.setattr(help_search.subprocess, "run", hanging_git_run)
+            monkeypatch.setattr(help_search.tempfile, "mkdtemp", failing_mkdtemp)
+        else:
+            real_run = help_search.subprocess.run
+
+            def failing_git_run(cmd, *args, **kwargs):
+                if cmd[0] == "git":
+                    if failure == "missing git":
+                        # What subprocess.run raises when the executable is not found.
+                        raise FileNotFoundError(cmd[0])
+                    raise subprocess.TimeoutExpired(cmd, 5)
+                return real_run(cmd, *args, **kwargs)
+
+            monkeypatch.setattr(help_search.subprocess, "run", failing_git_run)
+
         cmds = collect_metadata(bin_dir, use_cache=False)  # must not raise
         names = {c.command for c in cmds}
         assert "hug a" in names  # plain script still found
