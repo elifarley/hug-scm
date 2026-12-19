@@ -14,6 +14,14 @@
 load ../test_helper
 
 setup() {
+  # Precondition for the whole file: uv ABSENT from the installer's PATH
+  # (/usr/bin:/bin, see _run_installer). A distro-packaged /usr/bin/uv would
+  # let the guard pass through uv, and the "neither uv nor a sibling venv"
+  # arm would then wrongly demand a failure. Skipping beats asserting
+  # something the host cannot set up.
+  if env PATH=/usr/bin:/bin bash -c 'command -v uv' > /dev/null 2>&1; then
+    skip "uv is installed under /usr/bin or /bin, so the installer cannot run without it"
+  fi
   TEST_TEMP_DIR=$(create_temp_repo_dir)
   mkdir -p "$TEST_TEMP_DIR/home" "$TEST_TEMP_DIR/tree"
   cp "$PROJECT_ROOT/install.sh" "$TEST_TEMP_DIR/tree/install.sh"

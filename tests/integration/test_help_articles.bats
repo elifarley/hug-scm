@@ -450,6 +450,12 @@ _assert_card_failure() {
 # Value: protects=topic search on a venv without the search extra and no uv keeps answering and says that it degraded; fails_when=the fallback-matcher notice is dropped, or printed for cards; why_new=the silent degradation had no test; seam=none; no_claim=ranking quality on the real fallback scorer (both interpreters are stubs)
 @test "a sibling venv without the search extra and no uv warns for topic search only" {
   cd "$TEST_TEMP_DIR"
+  # Precondition for the "no uv" PATH built below: uv must not live in the
+  # system directories either — a distro-packaged /usr/bin/uv would silently
+  # turn this into the uv-routed arm and flip both assertions.
+  if env PATH=/usr/bin:/bin bash -c 'command -v uv' > /dev/null 2>&1; then
+    skip "uv is installed under /usr/bin or /bin; the no-uv arm cannot be built"
+  fi
   local root
   root=$(_make_hug_layout stale-nouv-root venv)
   # A PATH without uv: only this checkout's hug, the fake bin and system tools.
