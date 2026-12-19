@@ -34,6 +34,80 @@ teardown() {
   rm -rf "$TEST_TEMP_DIR"
 }
 
+# --- Dispatcher selection: hermetic fake Hug layouts -----------------------
+# Copy the dispatcher into a temporary git-config/bin so its sibling
+# lib/python/.venv lookup stays inside the fixture; a developer venv in
+# PROJECT_ROOT can then never bypass the stubs. Prepending the fake bin to
+# PATH keeps the real hug/git binaries while routing `git hughelp` to the
+# copied dispatcher.
+
+_venv_python_stub() {
+  local path="$1" exit_code="${2:-0}"
+  if [[ "$exit_code" -eq 0 ]]; then
+    cat > "$path" << 'EOF'
+#!/usr/bin/env bash
+printf 'VENV'
+printf ' [%s]' "$@"
+printf '\n'
+EOF
+  else
+    cat > "$path" << EOF
+#!/usr/bin/env bash
+exit $exit_code
+EOF
+  fi
+  chmod +x "$path"
+}
+
+_make_hug_layout() {
+  local name="$1" mode="${2:-none}" exit_code="${3:-0}"
+  local root="$TEST_TEMP_DIR/$name"
+  mkdir -p "$root/git-config/bin" "$root/git-config/lib/python"
+  cp "$PROJECT_ROOT/git-config/bin/git-hughelp" "$root/git-config/bin/git-hughelp"
+  chmod +x "$root/git-config/bin/git-hughelp"
+  case "$mode" in
+  venv)
+    mkdir -p "$root/git-config/lib/python/.venv/bin"
+    _venv_python_stub "$root/git-config/lib/python/.venv/bin/python" "$exit_code"
+    ;;
+  dangling)
+    mkdir -p "$root/git-config/lib/python/.venv/bin"
+    ln -s /nonexistent/python "$root/git-config/lib/python/.venv/bin/python"
+    ;;
+  nonexec)
+    mkdir -p "$root/git-config/lib/python/.venv/bin"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$root/git-config/lib/python/.venv/bin/python"
+    chmod 644 "$root/git-config/lib/python/.venv/bin/python"
+    ;;
+  esac
+  printf '%s\n' "$root"
+}
+
+_make_uv_stub() {
+  local name="$1" exit_code="$2"
+  local dir="$TEST_TEMP_DIR/$name"
+  mkdir -p "$dir"
+  cat > "$dir/uv" << EOF
+#!/usr/bin/env bash
+printf 'UV'
+printf ' [%s]' "\$@"
+printf '\n'
+exit $exit_code
+EOF
+  chmod +x "$dir/uv"
+  printf '%s\n' "$dir"
+}
+
+_assert_card_failure() {
+  local root="$1" status="$2" message="$3" uv_code="${4:-9}"
+  local uvstub
+  uvstub=$(_make_uv_stub "uv-stub-${status}-${uv_code}" "$uv_code")
+  run -"$status" --separate-stderr env PATH="$uvstub:$root/git-config/bin:$PATH" hug help fetch
+  assert_failure "$status"
+  assert_equal "$stderr" "$message"
+  refute_output --partial "Commands starting with"
+}
+
 # --- Listing (hug help :) ---
 
 @test "hug help : lists hug-101 article" {
@@ -274,40 +348,93 @@ teardown() {
 # --- real toolchain. Every arm must be LOUD — none may fall through to the
 # --- alias/listing output, which is what a miss (rc=4) alone is allowed.
 
+@test "dispatcher prefers an executable sibling venv without invoking uv" {
+  cd "$TEST_TEMP_DIR"
+  local root uvstub
+  root=$(_make_hug_layout venv-root venv)
+  uvstub=$(_make_uv_stub uv-fail 9)
+  run env PATH="$uvstub:$root/git-config/bin:$PATH" hug help '!undo last commit' --explain
+  assert_success
+  assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [!] [undo last commit] [--explain]"
+  refute_output --partial "UV"
+  run env PATH="$uvstub:$root/git-config/bin:$PATH" hug help fetch
+  assert_success
+  assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [card] [--] [fetch]"
+  refute_output --partial "UV"
+}
+
+@test "dispatcher falls back to uv with the search extra for topics and cards" {
+  cd "$TEST_TEMP_DIR"
+  local root uvstub
+  root=$(_make_hug_layout no-venv none)
+  uvstub=$(_make_uv_stub uv-ok 0)
+  run env PATH="$uvstub:$root/git-config/bin:$PATH" hug help /branch --explain
+  assert_success
+  assert_output --partial "UV [run] [--directory] [$root/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [/] [branch] [--explain]"
+  run env PATH="$uvstub:$root/git-config/bin:$PATH" hug help fetch
+  assert_success
+  assert_output --partial "UV [run] [--directory] [$root/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [card] [--] [fetch]"
+}
+
+@test "dangling or non-executable sibling interpreter selects uv" {
+  cd "$TEST_TEMP_DIR"
+  local uvstub dangling nonexec
+  uvstub=$(_make_uv_stub uv-ok 0)
+  dangling=$(_make_hug_layout dangling-root dangling)
+  run env PATH="$uvstub:$dangling/git-config/bin:$PATH" hug help :worktree
+  assert_success
+  assert_output --partial "UV [run] [--directory] [$dangling/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [:] [worktree]"
+  nonexec=$(_make_hug_layout nonexec-root nonexec)
+  run env PATH="$uvstub:$nonexec/git-config/bin:$PATH" hug help :worktree
+  assert_success
+  assert_output --partial "UV [run] [--directory] [$nonexec/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [:] [worktree]"
+}
+
+@test "direct interpreter card failures stay loud without the uv install hint" {
+  cd "$TEST_TEMP_DIR"
+  local root
+  root=$(_make_hug_layout direct-1 venv 1)
+  _assert_card_failure "$root" 1 "hug: help card environment failure for 'fetch' (rc=1)."
+  root=$(_make_hug_layout direct-3 venv 3)
+  _assert_card_failure "$root" 3 "hug: help card failed (rc=3): fetch"
+  root=$(_make_hug_layout direct-127 venv 127)
+  _assert_card_failure "$root" 127 "hug: help card failed (rc=127): fetch"
+}
+
+@test "card miss reaches the prefix listing and a failing sigil keeps its status" {
+  cd "$TEST_TEMP_DIR"
+  local root uvstub
+  uvstub=$(_make_uv_stub uv-should-not-run 9)
+  root=$(_make_hug_layout miss-root venv 4)
+  run env PATH="$uvstub:$root/git-config/bin:$PATH" hug help zzz
+  assert_success
+  assert_output --partial "Commands starting with 'zzz':"
+  assert_output --partial "(none)"
+  root=$(_make_hug_layout sigil-root venv 7)
+  run -7 --separate-stderr env PATH="$uvstub:$root/git-config/bin:$PATH" hug help /branch
+  assert_failure 7
+  [[ -z "$output" ]]
+}
+
 @test "hug help fetch with failing uv (rc=1) fails loud: environment failure" {
   cd "$TEST_TEMP_DIR"
-  local stub="$TEST_TEMP_DIR/stub-uv-1"
-  mkdir -p "$stub"
-  printf '#!/usr/bin/env bash\nexit 1\n' > "$stub/uv"
-  chmod +x "$stub/uv"
-  run env PATH="$stub:$PATH" hug help fetch
-  assert_failure
-  assert_output --partial "help card environment failure"
-  refute_output --partial "Commands starting with"
+  local root
+  root=$(_make_hug_layout no-venv-1 none)
+  _assert_card_failure "$root" 1 "hug: help card environment failure for 'fetch' (rc=1)." 1
 }
 
 @test "hug help fetch with uv-missing stub (rc=127) fails loud: install hint" {
   cd "$TEST_TEMP_DIR"
-  local stub="$TEST_TEMP_DIR/stub-uv-127"
-  mkdir -p "$stub"
-  printf '#!/usr/bin/env bash\nexit 127\n' > "$stub/uv"
-  chmod +x "$stub/uv"
-  run env PATH="$stub:$PATH" hug help fetch
-  assert_failure
-  assert_output --partial "uv is required"
-  refute_output --partial "Commands starting with"
+  local root
+  root=$(_make_hug_layout no-venv-127 none)
+  _assert_card_failure "$root" 127 "hug: uv is required for 'hug help fetch'. Install: curl -LsSf https://astral.sh/uv/install.sh | sh" 127
 }
 
 @test "hug help fetch with crashing uv (rc=3) fails loud: card failed" {
   cd "$TEST_TEMP_DIR"
-  local stub="$TEST_TEMP_DIR/stub-uv-3"
-  mkdir -p "$stub"
-  printf '#!/usr/bin/env bash\nexit 3\n' > "$stub/uv"
-  chmod +x "$stub/uv"
-  run env PATH="$stub:$PATH" hug help fetch
-  assert_failure
-  assert_output --partial "help card failed (rc=3)"
-  refute_output --partial "Commands starting with"
+  local root
+  root=$(_make_hug_layout no-venv-3 none)
+  _assert_card_failure "$root" 3 "hug: help card failed (rc=3): fetch" 3
 }
 
 @test "hug help s still hits the script help (precedence)" {

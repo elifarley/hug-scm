@@ -43,15 +43,26 @@ show_script_help() {
   echo
 }
 
-# Topic search dispatch — /keyword, @category, !intent, :article
-# WHY uv run + --extra search: resolves venv + dependencies (thefuzz) without relying on system python3
+# Topic search dispatch — /keyword, @category, !intent, :article.
+# Prefer the sibling virtual environment: an image can build a locked one at
+# image time so read-only offline trees never invoke uv. A checkout without
+# it provisions through uv with --extra search for BOTH topics and cards, so
+# the search extra is ready whichever kind of call comes first.
 # Extra args after the sigil-prefixed query (--all, --explain, etc.) forward
 # to help_search.py via "${@:2}" so users can run e.g. `hug help /branch --explain`.
+python_dir="$dir/../lib/python"
+venv_python="$python_dir/.venv/bin/python"
+if [[ -x "$venv_python" ]]; then
+  help_cmd=("$venv_python" "$python_dir/help_search.py")
+else
+  # A card can create the venv that all later searches will reuse.
+  help_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
+fi
 case "$prefix" in
-/*) exec uv run --directory "$dir/../lib/python" --extra search help_search.py "/" "${prefix#/}" "${@:2}" ;;
-@*) exec uv run --directory "$dir/../lib/python" --extra search help_search.py "@" "${prefix#@}" "${@:2}" ;;
-!*) exec uv run --directory "$dir/../lib/python" --extra search help_search.py "!" "${prefix#!}" "${@:2}" ;;
-:*) exec uv run --directory "$dir/../lib/python" --extra search help_search.py ":" "${prefix#:}" "${@:2}" ;;
+/*) exec "${help_cmd[@]}" "/" "${prefix#/}" "${@:2}" ;;
+@*) exec "${help_cmd[@]}" "@" "${prefix#@}" "${@:2}" ;;
+!*) exec "${help_cmd[@]}" "!" "${prefix#!}" "${@:2}" ;;
+:*) exec "${help_cmd[@]}" ":" "${prefix#:}" "${@:2}" ;;
 esac
 
 # Exact help: hug's own script → registry card → alias. Precedence is
@@ -70,27 +81,25 @@ if [[ "$prefix" != -* ]]; then
   else
     # ② Registry card. Exit contract (single owner — spec "Exit-code contract"):
     #   0 → card printed; stop.  4 → miss; fall through to alias/listing.
-    #   1 → uv launcher failure (env creation/update can exit 1 BEFORE the
-    #     script runs): LOUD, never fall-through.  127 → uv missing (REQUIRED
-    #     dependency): loud hint.  >=2 → loud failure.
+    #   1 → environment failure: LOUD, never fall-through.
+    #   127 → only a uv fallback means uv is missing (loud install hint);
+    #     a direct interpreter returning 127 is an ordinary card failure.
+    #   >=2 → loud failure.
     card_rc=0
-    # No --extra search: card mode never fuzzy-scores, and help_search's
-    # thefuzz import is try/except-guarded (HAS_THEFUZZ + fallback scorers),
-    # so the base project env suffices — a cheaper card path.
-    uv run --directory "$dir/../lib/python" help_search.py card -- "$prefix" || card_rc=$?
+    "${help_cmd[@]}" card -- "$prefix" || card_rc=$?
     case $card_rc in
     0) exit 0 ;;
     4) : ;; # registry miss — fall through
     1)
-      echo "hug: help card environment failure for '$prefix' (uv rc=1)." >&2
+      echo "hug: help card environment failure for '$prefix' (rc=1)." >&2
       exit 1
       ;;
-    127)
-      echo "hug: uv is required for 'hug help $prefix'. Install: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
-      exit 127
-      ;;
     *)
-      echo "hug: help card failed (rc=$card_rc): $prefix" >&2
+      if [[ $card_rc == 127 && ${help_cmd[0]} == uv ]]; then
+        echo "hug: uv is required for 'hug help $prefix'. Install: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+      else
+        echo "hug: help card failed (rc=$card_rc): $prefix" >&2
+      fi
       exit "$card_rc"
       ;;
     esac
