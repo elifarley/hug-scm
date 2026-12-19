@@ -48,15 +48,37 @@ show_script_help() {
 # image time so read-only offline trees never invoke uv. A checkout without
 # it provisions through uv with --extra search for BOTH topics and cards, so
 # the search extra is ready whichever kind of call comes first.
+# An executable interpreter only proves the venv exists. One built by the old
+# card path (before cards asked for --extra search) has no thefuzz, and
+# help_search.py guards that import — trusted blindly it would serve topic
+# search on the weaker fallback matcher forever, with no self-heal. So ask the
+# interpreter for the extra (`search` in pyproject.toml names that one package).
 # Extra args after the sigil-prefixed query (--all, --explain, etc.) forward
 # to help_search.py via "${@:2}" so users can run e.g. `hug help /branch --explain`.
 python_dir="$dir/../lib/python"
 venv_python="$python_dir/.venv/bin/python"
-if [[ -x "$venv_python" ]]; then
+venv_has_extra=false
+if [[ -x "$venv_python" ]] && "$venv_python" -c 'import thefuzz' > /dev/null 2>&1; then
+  venv_has_extra=true
+fi
+# `stale`: the venv runs but lacks the extra, and no uv is there to sync it.
+# Topic search then still answers, on the fallback matcher, and says so once.
+venv_stale=false
+if [[ $venv_has_extra == true ]]; then
+  help_cmd=("$venv_python" "$python_dir/help_search.py")
+elif command -v uv > /dev/null 2>&1; then
+  # A card can create the venv that all later searches reuse, and --extra
+  # search completes a venv that lacks the extra.
+  help_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
+elif [[ -x "$venv_python" ]]; then
+  venv_stale=true
   help_cmd=("$venv_python" "$python_dir/help_search.py")
 else
-  # A card can create the venv that all later searches will reuse.
   help_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
+fi
+# Only the scoring sigils rank results; cards and articles never fuzzy-match.
+if [[ $venv_stale == true && ($prefix == /* || $prefix == @* || $prefix == !*) ]]; then
+  echo "hug: '$python_dir/.venv' lacks the search extra (thefuzz); topic search uses its fallback matcher. Repair with: uv sync --directory '$python_dir' --extra search" >&2
 fi
 case "$prefix" in
 /*) exec "${help_cmd[@]}" "/" "${prefix#/}" "${@:2}" ;;

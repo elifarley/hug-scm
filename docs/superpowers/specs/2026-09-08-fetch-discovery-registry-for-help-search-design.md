@@ -185,8 +185,12 @@ New strict chain:
    hug card + "Full flags: git help fetch" line replaces git's man page dump.
 2. **Registry has `$prefix`** → `"${help_cmd[@]}" card -- "$prefix"`, where
    `help_cmd` is the launcher shared with the sigil arms: the sibling
-   `.venv/bin/python` when it is executable, otherwise `uv run --directory
-   "$dir/../lib/python" --extra search help_search.py` — **no `exec`** (an `exec`
+   `.venv/bin/python` when it is executable and imports the search extra
+   (`python -c 'import thefuzz'`), otherwise `uv run --directory
+   "$dir/../lib/python" --extra search help_search.py` — which also completes
+   a venv the old card path built without the extra. With no uv and such an
+   incomplete venv the venv still runs, and the scoring sigils say so once on
+   stderr — **no `exec`** (an `exec`
    replaces the shell, making the exit-4 fall-through below impossible and
    killing every non-registry alias's help, e.g. `hug help brr` which today
    prints alias help + listing, exit 0). Exit-code contract — THIS TABLE IS THE
