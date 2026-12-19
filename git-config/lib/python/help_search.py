@@ -12,6 +12,12 @@ Metadata is collected by querying each script's --search-meta flag and extractin
 descriptions from --help output. Results are cached with mtime-based invalidation.
 """
 
+# WHY: this module annotates with PEP 604 unions (`dict | None`), which Python 3.9
+# evaluates and rejects at import, although pyproject.toml promises
+# `requires-python = ">=3.9"`. Lazy annotations keep every annotation a string,
+# so nothing evaluates at import on any supported interpreter.
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -869,11 +875,11 @@ def _rule(title: str, width: int) -> str:
 
 
 def format_category_page(
-    meta: "CategoryMeta",
+    meta: CategoryMeta,
     commands: list[CommandInfo],
     width: int = 72,
     split_streams: bool = False,
-) -> "str | tuple[str, str, str]":
+) -> str | tuple[str, str, str]:
     """Render the `hug help @<category>` deep-dive page.
 
     Layout (width-bounded):

@@ -2200,3 +2200,26 @@ def test_article_mode_skips_registry_load(tmp_path, monkeypatch, capsys):
     cap = capsys.readouterr()
     assert "corrupt registry probe" not in cap.err  # the load never ran
     assert cap.err != ""  # article-listing header (chatter) still reaches stderr
+
+
+# Value: protects=help_search imports on Python 3.9, as pyproject's requires-python promises;
+#   fails_when=the lazy-annotations import is removed, so PEP 604 unions evaluate at import;
+#   why_new=no test covered interpreter compatibility; seam=none;
+#   no_claim=the 3.9 run itself (this proves the mechanism on pytest's interpreter)
+def test_annotations_are_lazy_so_python_39_can_import():
+    # WHY: this module annotates with PEP 604 unions (`dict | None`), syntax that
+    # Python 3.9 evaluates and rejects with TypeError at import, although
+    # pyproject.toml declares `requires-python = ">=3.9"`. `from __future__ import
+    # annotations` keeps every annotation a string, so import evaluates none.
+    # Observable difference on any interpreter: evaluated annotations are type
+    # objects, lazy ones are `str`.
+    import help_search
+
+    evaluated = {
+        f"{owner}.{name}": value
+        for owner, obj in vars(help_search).items()
+        if callable(obj) and getattr(obj, "__annotations__", None)
+        for name, value in obj.__annotations__.items()
+        if not isinstance(value, str)
+    }
+    assert not evaluated, f"annotations evaluated at import: {evaluated}"
