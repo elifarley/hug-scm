@@ -233,8 +233,9 @@ New strict chain:
    - `≥2` → loud failure, never fall-through: registry missing/corrupt
      (message + exit 2 — `main()`'s `sys.exit(1)` categories posture is
      deliberately NOT copied into card mode, for the reason above), the
-     catch-all, and — per the user-directed promotion of uv to a REQUIRED
-     dependency — bash's exit 127 for a missing `uv` binary, which prints an
+     catch-all, and — per the user-directed promotion of uv to a required
+     dependency (uv on PATH, or a complete sibling venv that ships with the
+     checkout) — bash's exit 127 for a missing `uv` binary, which prints an
      actionable "uv is required for hug help; install.sh provisions it"
      message — but only when uv was the selected launcher; a direct
      interpreter returning 127 is an ordinary loud card failure with the
