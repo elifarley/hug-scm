@@ -200,10 +200,10 @@ New strict chain:
      and says so once on stderr. (Trade-off, accepted: with uv present but
      unable to sync — offline — a scoring search fails with uv's own error
      instead of silently answering on the weaker matcher.)
-   Cards are **never `exec`'d** (an `exec`)
-   replaces the shell, making the exit-4 fall-through below impossible and
-   killing every non-registry alias's help, e.g. `hug help brr` which today
-   prints alias help + listing, exit 0). Exit-code contract — THIS TABLE IS THE
+   Cards are **never `exec`'d**: an `exec` replaces the shell, making the
+   exit-4 fall-through below impossible and killing every non-registry
+   alias's help (e.g. `hug help brr`, which today prints alias help +
+   listing, exit 0). Exit-code contract — THIS TABLE IS THE
    SINGLE OWNER of card-mode exit semantics; every other section defers to it:
    - `0` → card printed; exit 0 (the card's Related block replaces the
      prefix listing).
