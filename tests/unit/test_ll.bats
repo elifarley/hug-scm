@@ -45,8 +45,8 @@ teardown() {
 
 @test "hug ll: shows all branches with --all" {
   # Create a branch
-  git checkout -b feature HEAD~1 >/dev/null 2>&1
-  git checkout main >/dev/null 2>&1
+  git checkout -b feature HEAD~1 > /dev/null 2>&1
+  git checkout main > /dev/null 2>&1
 
   run hug ll --all -1
   assert_success
@@ -149,7 +149,7 @@ teardown() {
   local json_output="$output"
 
   # Check commit fields using jq if available, otherwise python
-  if command -v jq >/dev/null 2>&1; then
+  if command -v jq > /dev/null 2>&1; then
     run bash -c "echo '$json_output' | jq -r '.commits[0].sha'"
     assert_success
     # SHA should be 40 characters
@@ -218,7 +218,7 @@ teardown() {
 }
 
 @test "hug ll --json: works with jq for filtering" {
-  if ! command -v jq >/dev/null 2>&1; then
+  if ! command -v jq > /dev/null 2>&1; then
     skip "jq not installed"
   fi
 
@@ -244,12 +244,12 @@ teardown() {
 
 @test "hug ll --json: includes parents array" {
   # Create a merge commit
-  git checkout -b feature HEAD~1 >/dev/null 2>&1
+  git checkout -b feature HEAD~1 > /dev/null 2>&1
   echo "feature" > feature.txt
   git add feature.txt
-  git commit -m "Feature commit" >/dev/null 2>&1
-  git checkout main >/dev/null 2>&1
-  git merge --no-ff feature -m "Merge feature" >/dev/null 2>&1
+  git commit -m "Feature commit" > /dev/null 2>&1
+  git checkout main > /dev/null 2>&1
+  git merge --no-ff feature -m "Merge feature" > /dev/null 2>&1
 
   run hug ll -1 --json
   assert_success
@@ -277,7 +277,7 @@ teardown() {
   # Create a commit with known changes
   echo "new content" >> test.txt
   git add test.txt
-  git commit -m "Update test.txt" >/dev/null 2>&1
+  git commit -m "Update test.txt" > /dev/null 2>&1
 
   run hug ll -1 --json --with-stats
   assert_success
@@ -293,7 +293,7 @@ teardown() {
   echo "line1" >> file1.txt
   echo "line2" >> file2.txt
   git add file1.txt file2.txt
-  git commit -m "Add two files" >/dev/null 2>&1
+  git commit -m "Add two files" > /dev/null 2>&1
 
   run hug ll -1 --json --with-stats
   assert_success
@@ -314,7 +314,7 @@ print(\"files_changed\" in stats and \"insertions\" in stats and \"deletions\" i
 
 @test "hug ll --json --no-body: body field is null" {
   # Create commit with body
-  git commit --allow-empty -m "Subject line" -m "Body paragraph 1" -m "Body paragraph 2" >/dev/null 2>&1
+  git commit --allow-empty -m "Subject line" -m "Body paragraph 1" -m "Body paragraph 2" > /dev/null 2>&1
 
   run hug ll -1 --json --no-body
   assert_success
@@ -326,7 +326,7 @@ print(\"files_changed\" in stats and \"insertions\" in stats and \"deletions\" i
 
 @test "hug ll --json --no-body: message equals subject only" {
   # Create commit with body
-  git commit --allow-empty -m "Test subject" -m "Test body content" >/dev/null 2>&1
+  git commit --allow-empty -m "Test subject" -m "Test body content" > /dev/null 2>&1
 
   run hug ll -1 --json --no-body
   assert_success
@@ -343,7 +343,7 @@ print(commit[\"message\"] == commit[\"subject\"])
 
 @test "hug ll --json: body INCLUDED by default" {
   # Create commit with body
-  git commit --allow-empty -m "Subject" -m "Body text here" >/dev/null 2>&1
+  git commit --allow-empty -m "Subject" -m "Body text here" > /dev/null 2>&1
 
   run hug ll -1 --json
   assert_success
@@ -358,7 +358,7 @@ print(commit[\"message\"] == commit[\"subject\"])
   # Create commit with body and file changes
   echo "content" > newfile.txt
   git add newfile.txt
-  git commit -m "Add file" -m "Detailed description here" >/dev/null 2>&1
+  git commit -m "Add file" -m "Detailed description here" > /dev/null 2>&1
 
   run hug ll -1 --json --with-stats --no-body
   assert_success
@@ -380,7 +380,7 @@ print(commit[\"message\"] == commit[\"subject\"])
 
 @test "hug ll --json: handles commit with multi-line message" {
   # Create commit with body
-  git commit --allow-empty -m "Subject line" -m "Body paragraph 1" -m "Body paragraph 2" >/dev/null 2>&1
+  git commit --allow-empty -m "Subject line" -m "Body paragraph 1" -m "Body paragraph 2" > /dev/null 2>&1
 
   run hug ll -1 --json
   assert_success
@@ -392,7 +392,7 @@ print(commit[\"message\"] == commit[\"subject\"])
 }
 
 @test "hug ll --json: handles commit with no body" {
-  git commit --allow-empty -m "Just subject" >/dev/null 2>&1
+  git commit --allow-empty -m "Just subject" > /dev/null 2>&1
 
   run hug ll -1 --json
   assert_success
@@ -403,7 +403,7 @@ print(commit[\"message\"] == commit[\"subject\"])
 }
 
 @test "hug ll --json: handles commit with special characters in message" {
-  git commit --allow-empty -m 'Fix "bug" in <module>' >/dev/null 2>&1
+  git commit --allow-empty -m 'Fix "bug" in <module>' > /dev/null 2>&1
 
   run hug ll -1 --json
   assert_success

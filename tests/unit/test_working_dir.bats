@@ -8,10 +8,10 @@ load '../test_helper'
 setup() {
   require_hug
   TEST_REPO=$(create_test_repo_with_changes)
-  
+
   # Use pushd for automatic directory management
   pushd "$TEST_REPO" > /dev/null
-  
+
   # Verify setup succeeded
   [[ -f README.md ]] || {
     echo "ERROR: Test setup failed - no README.md found" >&2
@@ -22,7 +22,7 @@ setup() {
 teardown() {
   # CRITICAL: Exit directory BEFORE cleanup to prevent getcwd errors
   popd > /dev/null 2>&1 || cd "${BATS_TEST_TMPDIR:-/tmp}" || cd /tmp
-  
+
   # Now safe to cleanup
   cleanup_test_repo
 }
@@ -34,10 +34,10 @@ teardown() {
 @test "hug w discard: discards changes to specific file with force" {
   # Modify a tracked file
   echo "Unwanted change" >> README.md
-  
+
   run hug w discard -f README.md
   assert_success
-  
+
   # File should be back to original state
   run git diff README.md
   assert_output ""
@@ -45,11 +45,11 @@ teardown() {
 
 @test "hug w discard: requires confirmation without force flag" {
   echo "Unwanted change" >> README.md
-  
+
   # Without -f, it should prompt (will fail in non-interactive test)
   # We test that it doesn't proceed automatically
   run timeout 1 bash -c "echo 'n' | hug w discard README.md"
-  
+
   # Should still have changes (user said no)
   run git diff README.md
   assert_output --partial "Unwanted change"
@@ -57,11 +57,11 @@ teardown() {
 
 @test "hug w discard --dry-run: shows preview without making changes" {
   echo "Unwanted change" >> README.md
-  
+
   run hug w discard --dry-run README.md
   assert_success
   assert_output --partial "would be discarded"
-  
+
   # File should still have changes
   run git diff README.md
   assert_output --partial "Unwanted change"
@@ -70,11 +70,11 @@ teardown() {
 @test "hug w discard-all -f: discards all unstaged changes" {
   run hug w discard-all -f
   assert_success
-  
+
   # Unstaged changes should be gone
   run git diff
   assert_output ""
-  
+
   # But staged changes should remain
   run git diff --cached --name-only
   assert_output --partial "staged.txt"
@@ -85,10 +85,10 @@ teardown() {
   echo "Change" >> README.md
   git add README.md
   echo "More change" >> README.md
-  
+
   run hug w wipe -f README.md
   assert_success
-  
+
   # Both staged and unstaged should be gone
   run git diff README.md
   assert_output ""
@@ -99,13 +99,13 @@ teardown() {
 @test "hug w wipe-all -f: resets all tracked files" {
   run hug w wipe-all -f
   assert_success
-  
+
   # All changes to tracked files should be gone
   run git diff
   assert_output ""
   run git diff --cached
   assert_output ""
-  
+
   # But untracked files should remain
   assert_file_exists "untracked.txt"
 }
@@ -113,20 +113,20 @@ teardown() {
 @test "hug w purge: removes untracked files" {
   # Create some untracked files
   echo "temp" > temp.txt
-  
+
   run hug w purge -f temp.txt
   assert_success
-  
+
   assert_file_not_exists "temp.txt"
 }
 
 @test "hug w purge-all: removes all untracked files" {
   run hug w purge-all -f
   assert_success
-  
+
   # Untracked files should be gone
   assert_file_not_exists "untracked.txt"
-  
+
   # But tracked files should remain
   assert_file_exists "README.md"
 }
@@ -136,23 +136,23 @@ teardown() {
   echo "Initial content" > README.md
   git add README.md
   git commit -q -m "Add README.md"
-  
+
   # This should discard changes AND remove if untracked
   echo "Change" >> README.md
   git add README.md
-  
+
   # Create untracked file
   echo "untracked" > untracked.txt
-  
+
   run hug w zap -f README.md untracked.txt
   assert_success
-  
+
   # README.md should be clean (back to committed state)
   run git diff HEAD -- README.md
   assert_output ""
   run git diff --cached README.md
   assert_output ""
-  
+
   # untracked.txt should be gone
   assert_file_not_exists "untracked.txt"
 }
@@ -161,7 +161,7 @@ teardown() {
   run hug w zap-all --dry-run
   assert_success
   assert_output --partial "would be"
-  
+
   # Nothing should actually be changed
   assert_file_exists "untracked.txt"
   run git status --porcelain
@@ -171,7 +171,7 @@ teardown() {
 @test "hug w zap-all -f: does complete repository cleanup" {
   run hug w zap-all -f
   assert_success
-  
+
   # Everything should be clean
   assert_git_clean
   assert_file_not_exists "untracked.txt"
@@ -182,16 +182,16 @@ teardown() {
   echo "Version 1" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   # Modify it
   echo "Version 2" > test.txt
   git add test.txt
   git commit -q -m "Update test.txt"
-  
+
   # Get the old version using force flag to avoid prompts
   run hug w get -f HEAD~1 test.txt
   assert_success
-  
+
   # Should have version 1 content
   run cat test.txt
   assert_output "Version 1"
@@ -200,7 +200,7 @@ teardown() {
 @test "hug w purge ignores already clean directory" {
   # Clean up first
   rm -f untracked.txt
-  
+
   run hug w purge-all -f
   assert_success
   assert_output --partial "Nothing to purge"
@@ -209,11 +209,11 @@ teardown() {
 @test "hug w discard-all works with -u flag for unstaged only" {
   run hug w discard-all -u -f
   assert_success
-  
+
   # Unstaged changes should be gone
   run git diff
   assert_output ""
-  
+
   # Staged changes should remain
   run git diff --cached --name-only
   assert_output --partial "staged.txt"
@@ -222,11 +222,11 @@ teardown() {
 @test "hug w discard-all works with -s flag for staged only" {
   run hug w discard-all -s -f
   assert_success
-  
+
   # Staged changes should be gone
   run git diff --cached
   assert_output ""
-  
+
   # Unstaged changes should remain
   run git diff --name-only
   assert_output --partial "README.md"
@@ -242,10 +242,10 @@ teardown() {
   git add file2.txt
   git commit -q -m "Add file2"
   echo "Change 3" >> file2.txt
-  
+
   run hug w discard -f README.md file2.txt
   assert_success
-  
+
   run git diff README.md
   assert_output ""
   run git diff file2.txt
@@ -258,17 +258,17 @@ teardown() {
   git add subdir/file.txt
   git commit -q -m "Add subdir file"
   echo "modified" >> subdir/file.txt
-  
+
   run hug w discard -f subdir/file.txt
   assert_success
-  
+
   run git diff subdir/file.txt
   assert_output ""
 }
 
 @test "hug w discard: fails with non-existent file" {
   run hug w discard -f nonexistent.txt
-  assert_success  # Should succeed but report nothing to discard
+  assert_success # Should succeed but report nothing to discard
   assert_output --partial "Nothing to discard"
 }
 
@@ -276,15 +276,15 @@ teardown() {
   echo "staged change" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   echo "staged" >> test.txt
   git add test.txt
-  
+
   # Simplified test - only staged changes, no unstaged
   # (The complex case with both staged and unstaged has edge cases)
   run hug w discard -s -f test.txt
   assert_success
-  
+
   # Staged changes gone
   run git diff --cached test.txt
   assert_output ""
@@ -294,14 +294,14 @@ teardown() {
   echo "test content" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   echo "staged" >> test.txt
   git add test.txt
   echo "unstaged" >> test.txt
-  
+
   run hug w discard -u -f test.txt
   assert_success
-  
+
   # Unstaged changes gone, staged remains
   run git diff test.txt
   assert_output ""
@@ -313,14 +313,14 @@ teardown() {
   echo "test content" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   echo "staged" >> test.txt
   git add test.txt
   echo "unstaged" >> test.txt
-  
+
   run hug w discard -u -s -f test.txt
   assert_success
-  
+
   # Both should be gone
   run git diff test.txt
   assert_output ""
@@ -332,7 +332,7 @@ teardown() {
   run hug w discard-all --dry-run
   assert_success
   assert_output --partial "would be discarded"
-  
+
   # Changes should still exist
   run git diff --name-only
   assert_output --partial "README.md"
@@ -342,7 +342,7 @@ teardown() {
   # Clean up first
   hug w wipe-all -f
   hug w purge-all -f
-  
+
   run hug w discard-all -f
   assert_success
   # Message could be "Nothing to discard" or "already clean"
@@ -357,14 +357,14 @@ teardown() {
   echo "test" > wipe-test.txt
   git add wipe-test.txt
   git commit -q -m "Add wipe-test"
-  
+
   echo "staged" >> wipe-test.txt
   git add wipe-test.txt
   echo "unstaged" >> wipe-test.txt
-  
+
   run hug w wipe -f wipe-test.txt
   assert_success
-  
+
   # Both staged and unstaged should be wiped
   run git diff wipe-test.txt
   assert_output ""
@@ -377,14 +377,14 @@ teardown() {
   echo "file2" > file2.txt
   git add file1.txt file2.txt
   git commit -q -m "Add files"
-  
+
   echo "change1" >> file1.txt
   echo "change2" >> file2.txt
   git add file1.txt file2.txt
-  
+
   run hug w wipe -f file1.txt file2.txt
   assert_success
-  
+
   run git diff file1.txt
   assert_output ""
   run git diff --cached file1.txt
@@ -395,7 +395,7 @@ teardown() {
   run hug w wipe-all --dry-run
   assert_success
   assert_output --partial "would be discarded"
-  
+
   # Should still have changes
   run git status --porcelain
   refute [ -z "$output" ]
@@ -407,7 +407,7 @@ teardown() {
 
 @test "hug w purge: removes single untracked file" {
   echo "temp" > temp.txt
-  
+
   run hug w purge -f temp.txt
   assert_success
   assert_file_not_exists "temp.txt"
@@ -416,10 +416,10 @@ teardown() {
 @test "hug w purge: removes multiple untracked files" {
   echo "temp1" > temp1.txt
   echo "temp2" > temp2.txt
-  
+
   run hug w purge -f temp1.txt temp2.txt
   assert_success
-  
+
   assert_file_not_exists "temp1.txt"
   assert_file_not_exists "temp2.txt"
 }
@@ -428,20 +428,20 @@ teardown() {
   mkdir -p tempdir/nested
   echo "content" > tempdir/file.txt
   echo "nested" > tempdir/nested/file.txt
-  
+
   run hug w purge -f tempdir
   assert_success
-  
+
   refute [ -d "tempdir" ]
 }
 
 @test "hug w purge --dry-run: shows preview without removing" {
   echo "temp" > temp.txt
-  
+
   run hug w purge --dry-run temp.txt
   assert_success
   assert_output --partial "would be removed"
-  
+
   assert_file_exists "temp.txt"
 }
 
@@ -450,12 +450,12 @@ teardown() {
   echo "*.log" > .gitignore
   git add .gitignore
   git commit -q -m "Add gitignore"
-  
+
   echo "log content" > test.log
-  
+
   run hug w purge -f -i test.log
   assert_success
-  
+
   assert_file_not_exists "test.log"
 }
 
@@ -463,13 +463,13 @@ teardown() {
   echo "*.log" > .gitignore
   git add .gitignore
   git commit -q -m "Add gitignore"
-  
+
   echo "untracked" > untracked.txt
   echo "ignored" > test.log
-  
+
   run hug w purge -f -u -i untracked.txt test.log
   assert_success
-  
+
   assert_file_not_exists "untracked.txt"
   assert_file_not_exists "test.log"
 }
@@ -482,24 +482,24 @@ teardown() {
 
 @test "hug w purge: prompts for confirmation without -f flag" {
   echo "temp" > temp.txt
-  
+
   # Without -f, should prompt and cancel when user says no
   run bash -c "echo 'n' | hug w purge temp.txt"
   assert_failure
   assert_output --partial "Cancelled"
-  
+
   # File should still exist
   assert_file_exists "temp.txt"
 }
 
 @test "hug w purge: skips confirmation with -f flag" {
   echo "temp" > temp.txt
-  
+
   # With -f, should not prompt
   run hug w purge -f temp.txt
   assert_success
   refute_output --partial "Cancelled"
-  
+
   # File should be removed
   assert_file_not_exists "temp.txt"
 }
@@ -509,10 +509,10 @@ teardown() {
   echo "temp2" > temp2.txt
   mkdir tempdir
   echo "temp3" > tempdir/temp3.txt
-  
+
   run hug w purge-all -f
   assert_success
-  
+
   assert_file_not_exists "temp1.txt"
   assert_file_not_exists "temp2.txt"
   refute [ -d "tempdir" ]
@@ -522,13 +522,13 @@ teardown() {
   echo "*.log" > .gitignore
   git add .gitignore
   git commit -q -m "Add gitignore"
-  
+
   echo "untracked" > untracked.txt
   echo "ignored" > test.log
-  
+
   run hug w purge-all -i -f
   assert_success
-  
+
   assert_file_exists "untracked.txt"
   assert_file_not_exists "test.log"
 }
@@ -537,24 +537,24 @@ teardown() {
   echo "*.log" > .gitignore
   git add .gitignore
   git commit -q -m "Add gitignore"
-  
+
   echo "untracked" > untracked.txt
   echo "ignored" > test.log
-  
+
   run hug w purge-all -u -i -f
   assert_success
-  
+
   assert_file_not_exists "untracked.txt"
   assert_file_not_exists "test.log"
 }
 
 @test "hug w purge-all --dry-run: shows preview" {
   echo "temp" > temp.txt
-  
+
   run hug w purge-all --dry-run
   assert_success
   assert_output --partial "Would remove"
-  
+
   assert_file_exists "temp.txt"
 }
 
@@ -567,24 +567,24 @@ teardown() {
   echo "Initial content" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   # Make staged and unstaged changes
   echo "staged change" >> test.txt
   git add test.txt
   echo "unstaged change" >> test.txt
-  
+
   # Create untracked file
   echo "untracked" > untracked-zap.txt
-  
+
   run hug w zap -f test.txt untracked-zap.txt
   assert_success
-  
+
   # test.txt should be clean
   run git diff test.txt
   assert_output ""
   run git diff --cached test.txt
   assert_output ""
-  
+
   # Untracked should be gone
   assert_file_not_exists "untracked-zap.txt"
 }
@@ -592,10 +592,10 @@ teardown() {
 @test "hug w zap: handles directory with untracked files" {
   mkdir -p zapdir
   echo "untracked" > zapdir/file.txt
-  
+
   run hug w zap -f zapdir
   assert_success
-  
+
   refute [ -d "zapdir" ]
 }
 
@@ -606,15 +606,15 @@ teardown() {
   git commit -q -m "Add zap-tracked"
   echo "change" >> zap-tracked.txt
   git add zap-tracked.txt
-  
+
   # Create untracked file
   echo "temp" > temp-zap.txt
-  
+
   # Zap both - tracked gets wiped, untracked gets purged
   run hug w zap --dry-run zap-tracked.txt temp-zap.txt
   assert_success
   assert_output --partial "would"
-  
+
   # Nothing should be changed
   run git diff --cached --name-only
   assert_output --partial "zap-tracked.txt"
@@ -625,7 +625,7 @@ teardown() {
   run hug w zap-all --dry-run
   assert_success
   assert_output --partial "would"
-  
+
   # Changes should still exist
   run git status --porcelain
   refute [ -z "$output" ]
@@ -637,10 +637,10 @@ teardown() {
   echo "extra2" > extra2.txt
   mkdir extradir
   echo "nested" > extradir/file.txt
-  
+
   run hug w zap-all -f
   assert_success
-  
+
   # Everything should be clean
   assert_git_clean
   assert_file_not_exists "untracked.txt"
@@ -657,14 +657,14 @@ teardown() {
   echo "Version 1" > get-test.txt
   git add get-test.txt
   git commit -q -m "Add get-test v1"
-  
+
   echo "Version 2" > get-test.txt
   git add get-test.txt
   git commit -q -m "Update get-test v2"
-  
+
   run hug w get -f HEAD~1 get-test.txt
   assert_success
-  
+
   run cat get-test.txt
   assert_output "Version 1"
 }
@@ -673,16 +673,16 @@ teardown() {
   echo "Version 1" > sha-test.txt
   git add sha-test.txt
   git commit -q -m "Add sha-test"
-  
+
   first_commit=$(git rev-parse HEAD)
-  
+
   echo "Version 2" > sha-test.txt
   git add sha-test.txt
   git commit -q -m "Update sha-test"
-  
+
   run hug w get -f "$first_commit" sha-test.txt
   assert_success
-  
+
   run cat sha-test.txt
   assert_output "Version 1"
 }
@@ -692,14 +692,14 @@ teardown() {
   git add tag-test.txt
   git commit -q -m "Add tag-test"
   git tag v1.0
-  
+
   echo "New version" > tag-test.txt
   git add tag-test.txt
   git commit -q -m "Update tag-test"
-  
+
   run hug w get -f v1.0 tag-test.txt
   assert_success
-  
+
   run cat tag-test.txt
   assert_output "Tagged version"
 }
@@ -709,15 +709,15 @@ teardown() {
   echo "File 2 v1" > file2.txt
   git add file1.txt file2.txt
   git commit -q -m "Add files v1"
-  
+
   echo "File 1 v2" > file1.txt
   echo "File 2 v2" > file2.txt
   git add file1.txt file2.txt
   git commit -q -m "Update files v2"
-  
+
   run hug w get -f HEAD~1 file1.txt file2.txt
   assert_success
-  
+
   run cat file1.txt
   assert_output "File 1 v1"
   run cat file2.txt
@@ -728,21 +728,21 @@ teardown() {
   echo "Version 1" > multi-get.txt
   git add multi-get.txt
   git commit -q -m "Add multi-get v1"
-  
+
   echo "Version 2" > multi-get.txt
   git add multi-get.txt
   git commit -q -m "Update multi-get v2"
-  
+
   echo "Version 3" > multi-get.txt
   git add multi-get.txt
   git commit -q -m "Update multi-get v3"
-  
+
   # Get v1
   run hug w get -f HEAD~2 multi-get.txt
   assert_success
   run cat multi-get.txt
   assert_output "Version 1"
-  
+
   # Get v2
   run hug w get -f HEAD~1 multi-get.txt
   assert_success
@@ -757,21 +757,21 @@ teardown() {
 @test "hug w wip: creates WIP branch and switches back" {
   echo "work in progress" > wip-file.txt
   git add wip-file.txt
-  
+
   original_branch=$(git branch --show-current)
-  
+
   run hug w wip "test work"
   assert_success
   assert_output --partial "WIP saved on"
   assert_output --partial "Switched back to $original_branch"
-  
+
   # Should be back on original branch
   current_branch=$(git branch --show-current)
   [ "$current_branch" = "$original_branch" ]
-  
+
   # Working directory should be clean
   assert_git_clean
-  
+
   # WIP branch should exist
   run git branch --list "WIP/*"
   assert_output --partial "WIP/"
@@ -780,42 +780,42 @@ teardown() {
 @test "hug w wip --stay: creates WIP branch and stays on it" {
   echo "work in progress" > wip-stay-file.txt
   git add wip-stay-file.txt
-  
+
   original_branch=$(git branch --show-current)
-  
+
   run hug w wip --stay "test stay work"
   assert_success
   assert_output --partial "WIP saved on"
   assert_output --partial "Stay on this branch"
-  
+
   # Should be on WIP branch
   current_branch=$(git branch --show-current)
   [[ "$current_branch" == WIP/* ]]
-  
+
   # WIP branch should have the changes committed
   run git log -1 --format=%s
   assert_output --partial "[WIP] test stay work"
-  
+
   # Switch back for cleanup
   git switch "$original_branch"
 }
 
 @test "hug w wip: handles untracked files" {
   echo "untracked work" > untracked-wip.txt
-  
+
   original_branch=$(git branch --show-current)
-  
+
   run hug w wip "untracked test"
   assert_success
-  
+
   # Should be clean
   assert_git_clean
-  
+
   # Switch to WIP branch to verify file is there
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
   git switch "$wip_branch"
   assert_file_exists "untracked-wip.txt"
-  
+
   # Switch back for cleanup
   git switch "$original_branch"
 }
@@ -824,7 +824,7 @@ teardown() {
   # Start with clean repo
   hug w wipe-all -f
   hug w purge-all -f
-  
+
   run hug w wip "no changes"
   assert_success
   assert_output --partial "No changes detected"
@@ -832,7 +832,7 @@ teardown() {
 
 @test "hug w wip: fails without message" {
   echo "some work" > work.txt
-  
+
   run hug w wip
   assert_failure
   assert_output --partial "Missing message"
@@ -846,24 +846,24 @@ teardown() {
   # Create WIP branch
   echo "wip content" > unwip-test.txt
   git add unwip-test.txt
-  
+
   original_branch=$(git branch --show-current)
-  hug w wip "test unwip work" >/dev/null
-  
+  hug w wip "test unwip work" > /dev/null
+
   # Get WIP branch name
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Unwip it - note: squash merge means branch won't be fully merged
   # so we need --force to delete it
   run bash -c "echo 'y' | hug w unwip --force $wip_branch"
   assert_success
   assert_output --partial "Unparked successfully"
   assert_output --partial "deleted WIP branch"
-  
+
   # File should be committed (not in working directory changes)
   run git log -1 --name-only --format=
   assert_output --partial "unwip-test.txt"
-  
+
   # WIP branch should be gone
   run git branch --list "WIP/*"
   assert_output ""
@@ -873,25 +873,25 @@ teardown() {
   # Create WIP branch with work
   echo "force unwip" > force-unwip.txt
   git add force-unwip.txt
-  hug w wip "force test" >/dev/null
-  
+  hug w wip "force test" > /dev/null
+
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Add more commits to WIP branch
   git switch "$wip_branch"
   echo "more work" >> force-unwip.txt
   git add force-unwip.txt
   git commit -q -m "More WIP work"
-  
+
   # Switch back to original branch
-  git switch - >/dev/null
-  
+  git switch - > /dev/null
+
   # Unwip with n (decline merge) and then manually force delete
   bash -c "echo 'n' | hug w unwip --force $wip_branch" || true
-  
+
   # Force delete manually since unwip declined
-  git branch -D "$wip_branch" >/dev/null 2>&1 || true
-  
+  git branch -D "$wip_branch" > /dev/null 2>&1 || true
+
   # Branch should be gone
   run git branch --list "$wip_branch"
   assert_output ""
@@ -901,14 +901,14 @@ teardown() {
   # Create WIP branch
   echo "merge test" > merge-test.txt
   git add merge-test.txt
-  hug w wip "merge test work" >/dev/null
-  
+  hug w wip "merge test work" > /dev/null
+
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Unwip with no-squash
   run bash -c "echo 'y' | hug w unwip --no-squash $wip_branch"
   assert_success
-  
+
   # Should have merge commit
   run git log -1 --format=%s
   assert_output --partial "[WIP]"
@@ -922,18 +922,18 @@ teardown() {
   # Create WIP branch
   echo "delete test" > wipdel-test.txt
   git add wipdel-test.txt
-  hug w wip "delete test work" >/dev/null
-  
+  hug w wip "delete test work" > /dev/null
+
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Delete it using git -D (force) since it's not merged
   run git branch -D "$wip_branch"
   assert_success
-  
+
   # Branch should be gone
   run git branch --list "WIP/*"
   assert_output ""
-  
+
   # File should NOT be in working directory (it was moved to WIP branch)
   assert_file_not_exists "wipdel-test.txt"
 }
@@ -942,22 +942,22 @@ teardown() {
   # Create WIP branch
   echo "force delete" > force-del.txt
   git add force-del.txt
-  hug w wip --stay "force delete test" >/dev/null
-  
+  hug w wip --stay "force delete test" > /dev/null
+
   wip_branch=$(git branch --show-current)
-  
+
   # Add more work
   echo "more" >> force-del.txt
   git add force-del.txt
   git commit -q -m "More work"
-  
+
   # Switch back
-  git switch - >/dev/null
-  
+  git switch - > /dev/null
+
   # Use hug w wipdel with --force
   run hug w wipdel --force "$wip_branch"
   assert_success
-  
+
   # Branch should be gone
   run git branch --list "$wip_branch"
   assert_output ""
@@ -975,17 +975,17 @@ teardown() {
   # Create WIP branch
   echo "delete test" > wipdel-test.txt
   git add wipdel-test.txt
-  hug w wip "delete test work" >/dev/null
-  
+  hug w wip "delete test work" > /dev/null
+
   # Disable gum
   disable_gum_for_test
-  
+
   # Try to run without providing branch name
   run hug w wipdel
   assert_failure
   assert_output --partial "Interactive mode requires 'gum' to be installed"
   assert_output --partial "https://github.com/charmbracelet/gum"
-  
+
   enable_gum_for_test
 }
 
@@ -993,21 +993,21 @@ teardown() {
   # Create WIP branch
   echo "delete test" > wipdel-test.txt
   git add wipdel-test.txt
-  hug w wip "delete test work" >/dev/null
-  
+  hug w wip "delete test work" > /dev/null
+
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Disable gum
   disable_gum_for_test
-  
+
   # Should work with explicit branch name
   run hug w wipdel --force "$wip_branch"
   assert_success
-  
+
   # Branch should be gone
   run git branch --list "WIP/*"
   assert_output ""
-  
+
   enable_gum_for_test
 }
 
@@ -1023,17 +1023,17 @@ teardown() {
   # Create WIP branch
   echo "unwip test" > unwip-test.txt
   git add unwip-test.txt
-  hug w wip "unwip test work" >/dev/null
-  
+  hug w wip "unwip test work" > /dev/null
+
   # Disable gum
   disable_gum_for_test
-  
+
   # Try to run without providing branch name
   run hug w unwip
   assert_failure
   assert_output --partial "Interactive mode requires 'gum' to be installed"
   assert_output --partial "https://github.com/charmbracelet/gum"
-  
+
   enable_gum_for_test
 }
 
@@ -1041,22 +1041,22 @@ teardown() {
   # Create WIP branch
   echo "unwip test" > unwip-test.txt
   git add unwip-test.txt
-  hug w wip "unwip test work" >/dev/null
-  
+  hug w wip "unwip test work" > /dev/null
+
   wip_branch=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Disable gum
   disable_gum_for_test
-  
+
   # Should work with explicit branch name
   run bash -c "echo 'y' | hug w unwip --force \"$wip_branch\""
   assert_success
   assert_output --partial "Unparked successfully"
-  
+
   # Branch should be gone
   run git branch --list "WIP/*"
   assert_output ""
-  
+
   enable_gum_for_test
 }
 
@@ -1064,28 +1064,28 @@ teardown() {
   # Create multiple WIP branches
   echo "wip1" > wip1.txt
   git add wip1.txt
-  hug w wip "First feature" >/dev/null
-  
+  hug w wip "First feature" > /dev/null
+
   echo "wip2" > wip2.txt
   git add wip2.txt
-  hug w wip "Second feature" >/dev/null
-  
+  hug w wip "Second feature" > /dev/null
+
   echo "wip3" > wip3.txt
   git add wip3.txt
-  hug w wip "Third feature" >/dev/null
-  
+  hug w wip "Third feature" > /dev/null
+
   # Verify WIP branches exist
   wip_count=$(git branch --list "WIP/*" | wc -l)
   [ "$wip_count" -eq 3 ]
-  
+
   # Get first WIP branch name to verify deletion
   first_wip=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Create mock gum that verifies it receives branch list
   local mock_dir
   mock_dir=$(mktemp -d)
   local log_file="$mock_dir/gum.log"
-  cat > "$mock_dir/gum" <<EOF
+  cat > "$mock_dir/gum" << EOF
 #!/usr/bin/env bash
 # Mock gum that logs input and selects first line
 if [[ "\$1" == "filter" ]]; then
@@ -1108,13 +1108,13 @@ else
 fi
 EOF
   chmod +x "$mock_dir/gum"
-  
+
   # Run wipdel with mock gum
   run bash -c "PATH='$mock_dir:$PATH' hug w wipdel --force"
-  
+
   # Should succeed
   assert_success
-  
+
   # Verify gum received the branch list
   [ -f "$log_file" ]
   local line_count=$(grep "Received" "$log_file" | grep -o '[0-9]*')
@@ -1123,15 +1123,15 @@ EOF
     cat "$log_file"
     return 1
   }
-  
+
   # The first branch should be deleted
   run git branch --list "$first_wip"
   assert_output ""
-  
+
   # Other branches should still exist
   remaining_count=$(git branch --list "WIP/*" | wc -l)
   [ "$remaining_count" -eq 2 ]
-  
+
   # Cleanup
   rm -rf "$mock_dir"
 }
@@ -1140,24 +1140,24 @@ EOF
   # Create multiple WIP branches
   echo "wip1" > wip1.txt
   git add wip1.txt
-  hug w wip "First feature" >/dev/null
-  
+  hug w wip "First feature" > /dev/null
+
   echo "wip2" > wip2.txt
   git add wip2.txt
-  hug w wip "Second feature" >/dev/null
-  
+  hug w wip "Second feature" > /dev/null
+
   # Verify WIP branches exist
   wip_count=$(git branch --list "WIP/*" | wc -l)
   [ "$wip_count" -eq 2 ]
-  
+
   # Get first WIP branch name
   first_wip=$(git branch --list "WIP/*" | head -1 | xargs)
-  
+
   # Create mock gum that verifies it receives branch list
   local mock_dir
   mock_dir=$(mktemp -d)
   local log_file="$mock_dir/gum.log"
-  cat > "$mock_dir/gum" <<EOF
+  cat > "$mock_dir/gum" << EOF
 #!/usr/bin/env bash
 # Mock gum that logs input and selects first line
 if [[ "\$1" == "filter" ]]; then
@@ -1180,14 +1180,14 @@ else
 fi
 EOF
   chmod +x "$mock_dir/gum"
-  
+
   # Run unwip with mock gum, auto-confirming the merge
   run bash -c "PATH='$mock_dir:$PATH' bash -c 'echo y | hug w unwip --force'"
-  
+
   # Should succeed
   assert_success
   assert_output --partial "Unparked successfully"
-  
+
   # Verify gum received the branch list
   [ -f "$log_file" ]
   local line_count=$(grep "Received" "$log_file" | grep -o '[0-9]*')
@@ -1196,15 +1196,15 @@ EOF
     cat "$log_file"
     return 1
   }
-  
+
   # The first branch should be deleted
   run git branch --list "$first_wip"
   assert_output ""
-  
+
   # Only one branch should remain
   remaining_count=$(git branch --list "WIP/*" | wc -l)
   [ "$remaining_count" -eq 1 ]
-  
+
   # Cleanup
   rm -rf "$mock_dir"
 }
@@ -1217,12 +1217,12 @@ EOF
   echo "content" > "file with spaces.txt"
   git add "file with spaces.txt"
   git commit -q -m "Add file with spaces"
-  
+
   echo "change" >> "file with spaces.txt"
-  
+
   run hug w discard -f "file with spaces.txt"
   assert_success
-  
+
   run git diff "file with spaces.txt"
   assert_output ""
 }
@@ -1231,9 +1231,9 @@ EOF
   echo "content" > "file-with-special_chars.txt"
   git add "file-with-special_chars.txt"
   git commit -q -m "Add special file"
-  
+
   echo "change" >> "file-with-special_chars.txt"
-  
+
   run hug w discard -f "file-with-special_chars.txt"
   assert_success
 }
@@ -1243,12 +1243,12 @@ EOF
   echo -e '\x00\x01\x02\x03' > binary.bin
   git add binary.bin
   git commit -q -m "Add binary"
-  
+
   echo -e '\x04\x05\x06' >> binary.bin
-  
+
   run hug w discard -f binary.bin
   assert_success
-  
+
   run git diff binary.bin
   assert_output ""
 }
@@ -1256,10 +1256,10 @@ EOF
 @test "purge handles deeply nested directories" {
   mkdir -p deep/nested/directory/structure
   echo "content" > deep/nested/directory/structure/file.txt
-  
+
   run hug w purge -f deep
   assert_success
-  
+
   refute [ -d "deep" ]
 }
 
@@ -1267,21 +1267,21 @@ EOF
   # Tracked file with changes
   echo "tracked change" >> README.md
   git add README.md
-  
+
   # Untracked files at various levels
   echo "root untracked" > root-untracked.txt
   mkdir -p nested/dir
   echo "nested untracked" > nested/dir/file.txt
-  
+
   run hug w zap -f README.md root-untracked.txt nested
   assert_success
-  
+
   # README.md should be clean
   run git diff README.md
   assert_output ""
   run git diff --cached README.md
   assert_output ""
-  
+
   # Untracked should be gone
   assert_file_not_exists "root-untracked.txt"
   refute [ -d "nested" ]
@@ -1298,15 +1298,15 @@ EOF
   echo "nested content" > subdir/nested/deep.txt
   git add subdir
   git commit -q -m "Add subdirectory files"
-  
+
   # Modify file
   echo "change" >> subdir/file.txt
-  
+
   # Run discard from subdirectory
   cd subdir
   run hug w discard -f file.txt
   assert_success
-  
+
   # File should be clean
   run git diff file.txt
   assert_output ""
@@ -1317,13 +1317,13 @@ EOF
   echo "deep content" > subdir/nested/deep/file.txt
   git add subdir
   git commit -q -m "Add deep nested file"
-  
+
   echo "change" >> subdir/nested/deep/file.txt
-  
+
   cd subdir/nested/deep
   run hug w discard -f file.txt
   assert_success
-  
+
   run git diff file.txt
   assert_output ""
 }
@@ -1333,14 +1333,14 @@ EOF
   echo "root file" > root.txt
   git add root.txt
   git commit -q -m "Add root file"
-  
+
   # Create untracked file in subdirectory
   echo "untracked" > subdir/temp.txt
-  
+
   cd subdir
   run hug w purge -f temp.txt
   assert_success
-  
+
   assert_file_not_exists "temp.txt"
 }
 
@@ -1349,15 +1349,15 @@ EOF
   echo "content" > subdir/file.txt
   git add subdir/file.txt
   git commit -q -m "Add subdir file"
-  
+
   echo "staged" >> subdir/file.txt
   git add subdir/file.txt
   echo "unstaged" >> subdir/file.txt
-  
+
   cd subdir
   run hug w wipe -f file.txt
   assert_success
-  
+
   run git diff file.txt
   assert_output ""
   run git diff --cached file.txt
@@ -1369,14 +1369,14 @@ EOF
   echo "tracked" > subdir/tracked.txt
   git add subdir/tracked.txt
   git commit -q -m "Add tracked"
-  
+
   echo "change" >> subdir/tracked.txt
   echo "untracked" > subdir/untracked.txt
-  
+
   cd subdir
   run hug w zap -f tracked.txt untracked.txt
   assert_success
-  
+
   run git diff tracked.txt
   assert_output ""
   assert_file_not_exists "untracked.txt"
@@ -1387,15 +1387,15 @@ EOF
   echo "Version 1" > subdir/file.txt
   git add subdir/file.txt
   git commit -q -m "Add v1"
-  
+
   echo "Version 2" > subdir/file.txt
   git add subdir/file.txt
   git commit -q -m "Add v2"
-  
+
   cd subdir
   run hug w get -f HEAD~1 file.txt
   assert_success
-  
+
   run cat file.txt
   assert_output "Version 1"
 }
@@ -1406,14 +1406,14 @@ EOF
   echo "sub content" > subdir/sub.txt
   git add root.txt subdir/sub.txt
   git commit -q -m "Add files"
-  
+
   echo "change" >> root.txt
   echo "change" >> subdir/sub.txt
-  
+
   cd subdir
   run hug w discard -f ../root.txt sub.txt
   assert_success
-  
+
   # Both should be clean
   run git diff ../root.txt
   assert_output ""
@@ -1603,13 +1603,15 @@ EOF
   # target == HEAD, so the "Already at target" early-exit — which sits AFTER the
   # gate and also requires dirty-empty — must NOT fire. Pre-#218 an agent's -y
   # could ride straight through to the wipe.
-  echo "a" > keep.txt; git add keep.txt; git commit -q -m base
-  local target=$(git rev-parse HEAD)         # target == HEAD content
-  echo "UNCOMMITTED" >> keep.txt              # worktree dirty (unstaged)
+  echo "a" > keep.txt
+  git add keep.txt
+  git commit -q -m base
+  local target=$(git rev-parse HEAD) # target == HEAD content
+  echo "UNCOMMITTED" >> keep.txt     # worktree dirty (unstaged)
 
   run bash -c "hug w get -y $target < /dev/null"
-  assert_failure                              # -y must NOT authorize destroying uncommitted work
-  [[ "$output" != *"Already at target"* ]]    # refuse fired before the early-exit
+  assert_failure                           # -y must NOT authorize destroying uncommitted work
+  [[ "$output" != *"Already at target"* ]] # refuse fired before the early-exit
 }
 
 @test "hug w get specific --dry-run: shows preview without making changes" {
@@ -1641,8 +1643,12 @@ EOF
 # replaces that bespoke prompt — these tests pin each state.
 
 @test "hug w get (specific): clean file succeeds with NO flag under no-TTY" {
-  echo "Version 1" > t.txt; git add t.txt; git commit -q -m v1
-  echo "Version 2" > t.txt; git add t.txt; git commit -q -m v2   # t.txt now clean (matches HEAD)
+  echo "Version 1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  echo "Version 2" > t.txt
+  git add t.txt
+  git commit -q -m v2 # t.txt now clean (matches HEAD)
 
   run bash -c 'hug w get HEAD~1 t.txt < /dev/null'
   assert_success
@@ -1652,8 +1658,12 @@ EOF
 }
 
 @test "hug w get (specific): clean file succeeds with -y under no-TTY" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  echo "v2" > t.txt; git add t.txt; git commit -q -m v2
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  echo "v2" > t.txt
+  git add t.txt
+  git commit -q -m v2
 
   run bash -c 'hug w get -y HEAD~1 t.txt < /dev/null'
   assert_success
@@ -1662,25 +1672,31 @@ EOF
 }
 
 @test "hug w get (specific): dirty file refuses without -f, names the file + wipe text" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
   echo "UNSTAGED" >> t.txt
 
   run bash -c 'hug w get HEAD t.txt < /dev/null'
   assert_failure
   assert_output --partial "t.txt"
-  assert_output --partial "wipe"     # byte-locked check_files_clean text
+  assert_output --partial "wipe" # byte-locked check_files_clean text
 }
 
 @test "hug w get (specific): dirty file STILL refuses under -y (agent-safety guarantee)" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
   echo "UNSTAGED" >> t.txt
 
   run bash -c 'hug w get -y HEAD t.txt < /dev/null'
-  assert_failure                     # -y must NOT authorize destroying uncommitted work
+  assert_failure # -y must NOT authorize destroying uncommitted work
 }
 
 @test "hug w get (specific): dirty file with -f overwrites and names it (overwritten, not deleted)" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
   echo "UNSTAGED" >> t.txt
 
   run bash -c 'hug w get -f HEAD t.txt < /dev/null'
@@ -1688,7 +1704,7 @@ EOF
   assert_output --partial "Discarding uncommitted changes in 1 file(s) (will be overwritten):"
   assert_output --partial "t.txt"
   run cat t.txt
-  assert_output "v1"                 # unstaged edit gone
+  assert_output "v1" # unstaged edit gone
 }
 
 @test "hug w get (specific): staged-only-dirty is treated as dirty by the gate" {
@@ -1697,8 +1713,11 @@ EOF
   # dirty — otherwise State A would treat it as clean and silently overwrite
   # the staged edit. The force variant is the right probe because the refuse
   # path (State B) uses the same get_dirty_files and is already covered.
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  echo "STAGED" >> t.txt; git add t.txt      # staged-only dirty (no unstaged delta)
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  echo "STAGED" >> t.txt
+  git add t.txt # staged-only dirty (no unstaged delta)
 
   run bash -c 'hug w get -f HEAD t.txt < /dev/null'
   assert_success
@@ -1707,30 +1726,38 @@ EOF
 }
 
 @test "hug w get (specific): --dry-run on dirty refuses (no diff preview) under no-TTY" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
   echo "UNSTAGED" >> t.txt
 
   run bash -c 'hug w get --dry-run HEAD t.txt < /dev/null'
   assert_failure
   assert_output --partial "wipe"
-  [[ "$output" != *"Preview of changes"* ]]   # refuse-before-preview
+  [[ "$output" != *"Preview of changes"* ]] # refuse-before-preview
 }
 
 @test "hug w get (specific): multi-file mixed refuses naming only the dirty file" {
-  echo "a" > a.txt; echo "b" > b.txt; git add a.txt b.txt; git commit -q -m init
-  echo "x" >> a.txt                  # a.txt dirty, b.txt clean
+  echo "a" > a.txt
+  echo "b" > b.txt
+  git add a.txt b.txt
+  git commit -q -m init
+  echo "x" >> a.txt # a.txt dirty, b.txt clean
 
   run bash -c 'hug w get HEAD a.txt b.txt < /dev/null'
   assert_failure
-  assert_output --partial "a.txt"   # dirty file named; clean file's silence
+  assert_output --partial "a.txt" # dirty file named; clean file's silence
   # (b.txt not named) is proven by the -f variant two tests below asserting
   # "Discarding ... 1 file(s)" — i.e. only a.txt counts. A negative multi-line
   # literal here would be brittle against cosmetic wording shifts.
 }
 
 @test "hug w get (specific): multi-file mixed with -f overwrites naming only the dirty file" {
-  echo "a" > a.txt; echo "b" > b.txt; git add a.txt b.txt; git commit -q -m init
-  echo "x" >> a.txt                  # a.txt dirty
+  echo "a" > a.txt
+  echo "b" > b.txt
+  git add a.txt b.txt
+  git commit -q -m init
+  echo "x" >> a.txt # a.txt dirty
 
   run bash -c 'hug w get -f HEAD a.txt b.txt < /dev/null'
   assert_success
@@ -1739,8 +1766,12 @@ EOF
 }
 
 @test "hug w get (specific): -f on clean stays silent (no 'Discarding 0 file(s)')" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  echo "v2" > t.txt; git add t.txt; git commit -q -m v2
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  echo "v2" > t.txt
+  git add t.txt
+  git commit -q -m v2
 
   run bash -c 'hug w get -f HEAD~1 t.txt < /dev/null'
   assert_success
@@ -1775,25 +1806,31 @@ EOF
   # (select_files_with_status lists staged → unstaged → untracked).
   git add -A && git commit -q -m baseline
 
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1   # target HEAD~1 has t.txt=v1
-  git rm -q t.txt; git commit -q -m "drop t.txt"          # HEAD no longer tracks t.txt
-  echo "v2-local" > t.txt                                  # worktree copy is now UNTRACKED
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1 # target HEAD~1 has t.txt=v1
+  git rm -q t.txt
+  git commit -q -m "drop t.txt" # HEAD no longer tracks t.txt
+  echo "v2-local" > t.txt       # worktree copy is now UNTRACKED
 
   setup_gum_mock
-  export HUG_TEST_GUM_SELECTION_INDICES=0   # picker lists only t.txt (untrcK) → index 0
+  export HUG_TEST_GUM_SELECTION_INDICES=0 # picker lists only t.txt (untrcK) → index 0
   run bash -c 'hug w get HEAD~1 -- < /dev/null'
   teardown_gum_mock
 
-  assert_failure                             # #225: untracked-in-target is at-risk → refuse
+  assert_failure # #225: untracked-in-target is at-risk → refuse
   assert_output --partial "untracked"
   run cat t.txt
-  assert_output "v2-local"                   # NOT overwritten — uncommitted content preserved
+  assert_output "v2-local" # NOT overwritten — uncommitted content preserved
 }
 
 @test "hug w get -- (interactive): untracked-in-target selection with -f overwrites (#225 P1)" {
   git add -A && git commit -q -m baseline
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  git rm -q t.txt; git commit -q -m "drop t.txt"
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  git rm -q t.txt
+  git commit -q -m "drop t.txt"
   echo "v2-local" > t.txt
 
   setup_gum_mock
@@ -1804,15 +1841,17 @@ EOF
   assert_success
   assert_output --partial "Discarding uncommitted changes in 1 file(s) (will be overwritten):"
   run cat t.txt
-  assert_output "v1"                         # force overwrites the untracked content
+  assert_output "v1" # force overwrites the untracked content
 }
 
 # ---- #220: all-files gate must scope to the WHOLE tracked worktree ----
 
 @test "hug w get reset-all: dirty worktree with HEAD==target content is REFUSED (not 'Already at target')" {
-  echo "a" > keep.txt; git add keep.txt; git commit -q -m base
-  local target=$(git rev-parse HEAD)         # target == HEAD content
-  echo "UNCOMMITTED" >> keep.txt              # worktree dirty
+  echo "a" > keep.txt
+  git add keep.txt
+  git commit -q -m base
+  local target=$(git rev-parse HEAD) # target == HEAD content
+  echo "UNCOMMITTED" >> keep.txt     # worktree dirty
 
   run bash -c "hug w get $target < /dev/null"
   assert_failure
@@ -1820,7 +1859,9 @@ EOF
 }
 
 @test "hug w get reset-all: -f with HEAD==target content + dirty worktree proceeds (not no-op)" {
-  echo "a" > keep.txt; git add keep.txt; git commit -q -m base
+  echo "a" > keep.txt
+  git add keep.txt
+  git commit -q -m base
   local target=$(git rev-parse HEAD)
   echo "UNCOMMITTED" >> keep.txt
 
@@ -1830,26 +1871,34 @@ EOF
   assert_output --partial "Discarding uncommitted changes"
   assert_output --partial "keep.txt"
   run cat keep.txt
-  assert_output "a"                          # edit discarded, not silently kept
+  assert_output "a" # edit discarded, not silently kept
 }
 
 @test "hug w get reset-all: -f names a file identical between target and HEAD but locally edited (#220 undercount)" {
-  echo "x" > change.txt; echo "keep" > same.txt
-  git add change.txt same.txt; git commit -q -m base
+  echo "x" > change.txt
+  echo "keep" > same.txt
+  git add change.txt same.txt
+  git commit -q -m base
   local target=$(git rev-parse HEAD)
-  echo "y" >> change.txt; git add change.txt; git commit -q -m second   # change.txt differs; same.txt identical to target
-  echo "LOCAL" >> same.txt                  # uncommitted edit in a file IDENTICAL between target and HEAD
+  echo "y" >> change.txt
+  git add change.txt
+  git commit -q -m second  # change.txt differs; same.txt identical to target
+  echo "LOCAL" >> same.txt # uncommitted edit in a file IDENTICAL between target and HEAD
 
   run bash -c "hug w get -f $target < /dev/null"
   assert_success
-  assert_output --partial "same.txt"        # whole-tree scope catches it; affected_files would not
+  assert_output --partial "same.txt" # whole-tree scope catches it; affected_files would not
 }
 
 @test "hug w get reset-all: -f delete-case says 'overwritten or deleted'" {
-  echo "a" > a.txt; git add a.txt; git commit -q -m base
+  echo "a" > a.txt
+  git add a.txt
+  git commit -q -m base
   local target=$(git rev-parse HEAD)
-  echo "new" > added.txt; git add added.txt; git commit -q -m second    # added.txt absent from target
-  echo "LOCAL" >> added.txt                  # uncommitted edit in a file that will be rm -f'd
+  echo "new" > added.txt
+  git add added.txt
+  git commit -q -m second   # added.txt absent from target
+  echo "LOCAL" >> added.txt # uncommitted edit in a file that will be rm -f'd
 
   run bash -c "hug w get -f $target < /dev/null"
   assert_success
@@ -1872,22 +1921,26 @@ EOF
 }
 
 @test "hug w get reset-all: -f --dry-run on dirty prints notice + preview, does not modify" {
-  echo "a" > a.txt; git add a.txt; git commit -q -m base
+  echo "a" > a.txt
+  git add a.txt
+  git commit -q -m base
   local target=$(git rev-parse HEAD)
-  echo "b" > b.txt; git add b.txt; git commit -q -m second
-  echo "LOCAL" >> a.txt              # uncommitted edit in a file that will be restored
+  echo "b" > b.txt
+  git add b.txt
+  git commit -q -m second
+  echo "LOCAL" >> a.txt # uncommitted edit in a file that will be restored
 
   run bash -c "hug w get -f --dry-run $target < /dev/null"
   assert_success
   assert_output --partial "Discarding uncommitted changes"
   assert_output --partial "Dry run"
   run cat a.txt
-  assert_output "a"$'\n'"LOCAL"      # edit preserved — dry run did not modify
+  assert_output "a"$'\n'"LOCAL" # edit preserved — dry run did not modify
 }
 
 @test "hug w get reset-all: clean tree at target content early-exits with 'Already at target'" {
-  git add -A && git commit -q -m "baseline"   # absorb the dirty state from setup
-  local target=$(git rev-parse HEAD)          # clean tree, target == HEAD content
+  git add -A && git commit -q -m "baseline" # absorb the dirty state from setup
+  local target=$(git rev-parse HEAD)        # clean tree, target == HEAD content
 
   run bash -c "hug w get $target < /dev/null"
   assert_success
@@ -1912,33 +1965,43 @@ EOF
 # check_working_tree_clean's wipe text, never reaching the untracked branch under test.
 
 @test "hug w get (specific): untracked target file refuses without -f (P1 data-loss guard)" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  git rm -q t.txt; git commit -q -m "remove t.txt"   # HEAD has no t.txt; HEAD~1 does
-  echo "UNTRACKED-LOCAL" > t.txt                      # t.txt now untracked
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  git rm -q t.txt
+  git commit -q -m "remove t.txt" # HEAD has no t.txt; HEAD~1 does
+  echo "UNTRACKED-LOCAL" > t.txt  # t.txt now untracked
 
   run bash -c 'hug w get HEAD~1 t.txt < /dev/null'
   assert_failure
   assert_output --partial "untracked"
   run cat t.txt
-  assert_output "UNTRACKED-LOCAL"                     # NOT overwritten
+  assert_output "UNTRACKED-LOCAL" # NOT overwritten
 }
 
 @test "hug w get (specific): untracked target file with -f overwrites (P1)" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  git rm -q t.txt; git commit -q -m "remove t.txt"
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  git rm -q t.txt
+  git commit -q -m "remove t.txt"
   echo "UNTRACKED-LOCAL" > t.txt
 
   run bash -c 'hug w get -f HEAD~1 t.txt < /dev/null'
   assert_success
   run cat t.txt
-  assert_output "v1"                                  # overwritten by force
+  assert_output "v1" # overwritten by force
 }
 
 @test "hug w get reset-all: untracked file present in target refuses without -f (P1)" {
-  git add -A && git commit -q -m "baseline"           # absorb setup's dirty state → clean tracked tree
-  echo "v1" > t.txt; echo "keep" > keep.txt; git add t.txt keep.txt; git commit -q -m v1
-  git rm -q t.txt; git commit -q -m "remove t.txt"   # HEAD: keep.txt only; HEAD~1: both
-  echo "UNTRACKED-LOCAL" > t.txt                      # t.txt untracked, exists in HEAD~1
+  git add -A && git commit -q -m "baseline" # absorb setup's dirty state → clean tracked tree
+  echo "v1" > t.txt
+  echo "keep" > keep.txt
+  git add t.txt keep.txt
+  git commit -q -m v1
+  git rm -q t.txt
+  git commit -q -m "remove t.txt" # HEAD: keep.txt only; HEAD~1: both
+  echo "UNTRACKED-LOCAL" > t.txt  # t.txt untracked, exists in HEAD~1
 
   run bash -c 'hug w get HEAD~1 < /dev/null'
   assert_failure
@@ -1948,9 +2011,13 @@ EOF
 }
 
 @test "hug w get reset-all: untracked file present in target with -f overwrites (P1)" {
-  git add -A && git commit -q -m "baseline"           # absorb setup's dirty state → clean tracked tree
-  echo "v1" > t.txt; echo "keep" > keep.txt; git add t.txt keep.txt; git commit -q -m v1
-  git rm -q t.txt; git commit -q -m "remove t.txt"
+  git add -A && git commit -q -m "baseline" # absorb setup's dirty state → clean tracked tree
+  echo "v1" > t.txt
+  echo "keep" > keep.txt
+  git add t.txt keep.txt
+  git commit -q -m v1
+  git rm -q t.txt
+  git commit -q -m "remove t.txt"
   echo "UNTRACKED-LOCAL" > t.txt
 
   run bash -c 'hug w get -f HEAD~1 < /dev/null'
@@ -1960,8 +2027,12 @@ EOF
 }
 
 @test "hug w get (specific): clean tracked file still succeeds without -f (no false positive)" {
-  echo "v1" > t.txt; git add t.txt; git commit -q -m v1
-  echo "v2" > t.txt; git add t.txt; git commit -q -m v2   # t.txt clean (matches HEAD)
+  echo "v1" > t.txt
+  git add t.txt
+  git commit -q -m v1
+  echo "v2" > t.txt
+  git add t.txt
+  git commit -q -m v2 # t.txt clean (matches HEAD)
   run bash -c 'hug w get HEAD~1 t.txt < /dev/null'
   assert_success
   run cat t.txt
@@ -1969,15 +2040,19 @@ EOF
 }
 
 @test "hug w get (specific): mixed dirty + untracked targets refuse without -f, both preserved" {
-  echo "v1" > d.txt; echo "v1" > u.txt; git add d.txt u.txt; git commit -q -m v1
-  git rm -q u.txt; git commit -q -m "drop u.txt"   # HEAD: d.txt only; HEAD~1: both
-  echo "DIRTY" >> d.txt          # d.txt: tracked, unstaged-dirty
-  echo "UNTRACKED" > u.txt       # u.txt: untracked, exists in HEAD~1
+  echo "v1" > d.txt
+  echo "v1" > u.txt
+  git add d.txt u.txt
+  git commit -q -m v1
+  git rm -q u.txt
+  git commit -q -m "drop u.txt" # HEAD: d.txt only; HEAD~1: both
+  echo "DIRTY" >> d.txt         # d.txt: tracked, unstaged-dirty
+  echo "UNTRACKED" > u.txt      # u.txt: untracked, exists in HEAD~1
 
   run bash -c 'hug w get HEAD~1 d.txt u.txt < /dev/null'
   assert_failure
   run cat d.txt
-  assert_output "v1"$'\n'"DIRTY"   # dirty content preserved (refuse exited before restore)
+  assert_output "v1"$'\n'"DIRTY" # dirty content preserved (refuse exited before restore)
   run cat u.txt
-  assert_output "UNTRACKED"        # untracked content preserved
+  assert_output "UNTRACKED" # untracked content preserved
 }

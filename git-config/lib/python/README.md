@@ -91,12 +91,14 @@ import sys
 import json
 from collections import defaultdict
 
+
 def calculate_co_changes(log_input, min_correlation=0.30):
     # Parse stdin, build matrix, calculate correlations
     # Return JSON with results
     pass
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     # Parse args, read stdin, output JSON
     pass
 ```
@@ -268,10 +270,10 @@ from git.selection_core import YELLOW, BLUE, GREY, CYAN, GREEN, NC
 Canonical bash string escaping using single-quote wrapping with the `'\''` idiom for embedded single quotes.
 
 ```python
-bash_escape("hello")          # "'hello'"
-bash_escape("it's alive")     # "'it'\\''s alive'"
-bash_escape("path\\to")       # "'path\\\\to'"
-bash_escape("")               # "''"
+bash_escape("hello")  # "'hello'"
+bash_escape("it's alive")  # "'it'\\''s alive'"
+bash_escape("path\\to")  # "'path\\\\to'"
+bash_escape("")  # "''"
 ```
 
 **Why single-quote wrapping?** Single-quoted strings in bash are literal — no variable expansion, no glob expansion, no backslash interpretation — making them the safest quoting strategy for arbitrary user data fed into `eval`.
@@ -310,12 +312,12 @@ Variable name validation is **eager**: invalid names (anything not matching `[a-
 Parse a user selection string into a sorted list of 0-based indices.
 
 ```python
-parse_numbered_input("1,2,3", 5)       # [0, 1, 2]
-parse_numbered_input("1-3", 5)         # [0, 1, 2]
-parse_numbered_input("all", 3)         # [0, 1, 2]
-parse_numbered_input("1,3-5,7", 10)    # [0, 2, 3, 4, 6]
-parse_numbered_input("", 5)            # []
-parse_numbered_input("99", 5)          # []  (out-of-bounds silently skipped)
+parse_numbered_input("1,2,3", 5)  # [0, 1, 2]
+parse_numbered_input("1-3", 5)  # [0, 1, 2]
+parse_numbered_input("all", 3)  # [0, 1, 2]
+parse_numbered_input("1,3-5,7", 10)  # [0, 2, 3, 4, 6]
+parse_numbered_input("", 5)  # []
+parse_numbered_input("99", 5)  # []  (out-of-bounds silently skipped)
 ```
 
 Supported input formats:
@@ -342,13 +344,13 @@ Return user selection from the highest-priority available source, encoding the t
 
 ```python
 # In automated tests: inject a selection directly
-get_selection_input(test_selection="1,3")   # returns "1,3" immediately
+get_selection_input(test_selection="1,3")  # returns "1,3" immediately
 
 # In CI: set HUG_TEST_NUMBERED_SELECTION=2 in the environment
-get_selection_input()                        # reads env var
+get_selection_input()  # reads env var
 
 # Interactively: user types at the terminal
-get_selection_input()                        # reads stdin
+get_selection_input()  # reads stdin
 ```
 
 ### `add_common_cli_args(parser, include_no_gum=False)`
@@ -467,21 +469,19 @@ When implementing a new interactive selection domain (e.g. stashes, remotes, wor
    ```python
    @dataclass
    class StashEntry:
-       ref: str       # e.g. "stash@{0}"
+       ref: str  # e.g. "stash@{0}"
        message: str
        date: str
    ```
 
 2. **`load_*` function** — call `git` (via `subprocess`), parse stdout, return `list[YourDataclass]`:
    ```python
-   def load_stashes(repo_path: str = ".") -> list[StashEntry]:
-       ...
+   def load_stashes(repo_path: str = ".") -> list[StashEntry]: ...
    ```
 
 3. **`filter_*` function** — pure function, no I/O, takes a list and filter criteria, returns filtered list:
    ```python
-   def filter_stashes(stashes: list[StashEntry], pattern: str = "") -> list[StashEntry]:
-       ...
+   def filter_stashes(stashes: list[StashEntry], pattern: str = "") -> list[StashEntry]: ...
    ```
    Keeping this pure makes it trivially testable without mocking git.
 

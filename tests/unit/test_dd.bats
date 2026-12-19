@@ -64,7 +64,7 @@ setup() {
 }
 
 teardown() {
-  teardown_git_shim 2>/dev/null || true
+  teardown_git_shim 2> /dev/null || true
   cleanup_test_repo
 }
 
@@ -335,8 +335,8 @@ teardown() {
   assert_failure
 
   # The error message should explain the problem and how to fix it
-  [[ "$output" =~ [Dd]ifftool || "$output" =~ [Dd]iff[[:space:]]tool ]] \
-    || fail "Expected error message about difftool configuration. Got: $output"
+  [[ "$output" =~ [Dd]ifftool || "$output" =~ [Dd]iff[[:space:]]tool ]] ||
+    fail "Expected error message about difftool configuration. Got: $output"
 }
 
 # --------------------------------------------------------------------------- #
@@ -388,8 +388,8 @@ teardown() {
 
   # Must have SEE ALSO referencing text-diff siblings
   assert_output --partial "SEE ALSO"
-  [[ "$output" =~ ss|su|sw ]] \
-    || fail "SEE ALSO should reference ss/su/sw"
+  [[ "$output" =~ ss|su|sw ]] ||
+    fail "SEE ALSO should reference ss/su/sw"
 }
 
 @test "hug dd -h: shows help (short form, works without TTY or difftool)" {
@@ -578,8 +578,10 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug dd HEAD: introduced diff of HEAD = HEAD^1 HEAD" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-dd HEAD
   assert_success
   assert_shim_logged_exact "HEAD^1"
@@ -587,8 +589,10 @@ teardown() {
 }
 
 @test "hug dd 0: N=0 resolves to HEAD → HEAD^1 HEAD" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-dd 0
   assert_success
   assert_shim_logged_exact "HEAD^1"
@@ -596,8 +600,10 @@ teardown() {
 }
 
 @test "hug dd N: N=1 resolves to HEAD~1 → HEAD~1^1 HEAD~1" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-dd 1
   assert_success
   assert_shim_logged_exact "HEAD~1^1"
@@ -605,8 +611,10 @@ teardown() {
 }
 
 @test "hug dd -N: -2 resolves to range HEAD~2..HEAD (single endpoint arg)" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-dd -2
   assert_success
   assert_shim_logged_exact "HEAD~2..HEAD"
@@ -615,8 +623,10 @@ teardown() {
 }
 
 @test "hug dd <range>: A..B passed through verbatim as a single endpoint" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-dd HEAD~2..HEAD
   assert_success
   assert_shim_logged_exact "HEAD~2..HEAD"
@@ -626,9 +636,12 @@ teardown() {
 # HEAD — proving root detection works for an ARBITRARY ref (is_root_commit
 # <committish>), not just HEAD (Eng review E8).
 @test "hug dd <root>: root commit diffs against the empty tree" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
-  local empty_tree; empty_tree=$(git hash-object -t tree /dev/null)
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
+  local empty_tree
+  empty_tree=$(git hash-object -t tree /dev/null)
   run git-dd HEAD~2
   assert_success
   assert_shim_logged_exact "$empty_tree"
@@ -637,22 +650,30 @@ teardown() {
 
 # Merge commit → first-parent endpoints (m^1 m), built inline.
 @test "hug dd <merge>: uses first-parent endpoints (m^1 m)" {
-  TEST_REPO=$(create_test_repo); cd "$TEST_REPO"
-  local def; def=$(git rev-parse --abbrev-ref HEAD)
+  TEST_REPO=$(create_test_repo)
+  cd "$TEST_REPO"
+  local def
+  def=$(git rev-parse --abbrev-ref HEAD)
   git checkout -q -b side
-  echo side > side.txt; git add side.txt; git commit -q -m "side commit"
+  echo side > side.txt
+  git add side.txt
+  git commit -q -m "side commit"
   git checkout -q "$def"
-  echo main >> README.md; git add README.md; git commit -q -m "main commit"
+  echo main >> README.md
+  git add README.md
+  git commit -q -m "main commit"
   git merge -q --no-ff -m "merge side" side
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
-  run git-dd HEAD            # HEAD is the merge commit
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
+  run git-dd HEAD # HEAD is the merge commit
   assert_success
   assert_shim_logged_exact "HEAD^1"
   assert_shim_logged_exact "HEAD"
 }
 
 @test "hug dd <empty-commit>: no introduced changes → message, no launch" {
-  TEST_REPO=$(create_test_repo_with_empty_commit); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_empty_commit)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-dd HEAD
   assert_success
@@ -661,7 +682,8 @@ teardown() {
 }
 
 @test "hug dd A..A: empty range → message, no launch" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-dd HEAD..HEAD
   assert_success
@@ -672,7 +694,8 @@ teardown() {
 # Exit-code discipline (Eng review E1): an invalid ref must ERROR, never read as
 # "No changes".
 @test "hug dd <invalid-ref>: errors (does NOT report 'no changes')" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-dd no-such-ref-xyz
   assert_failure
@@ -681,7 +704,8 @@ teardown() {
 }
 
 @test "hug dd --stat: a flag is rejected, not treated as a ref" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-dd --stat
   assert_failure
@@ -690,8 +714,10 @@ teardown() {
 
 # Pathspec + endpoint: matching path → launch with endpoints + -- <file>.
 @test "hug dd <committish> -- <file>: scopes the introduced diff to a path" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   # feature1.txt was added in HEAD~1; scope HEAD~1's diff to it.
   run git-dd HEAD~1 -- feature1.txt
   assert_success
@@ -703,7 +729,8 @@ teardown() {
 # Non-matching pathspec → guard forwards the pathspec, sees no diff, no launch
 # (proves pathspecs reach the no-changes guard — Eng review E5).
 @test "hug dd <committish> -- <unmatched>: pathspec forwarded to guard → no launch" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   # HEAD~1 introduced feature1.txt, not feature2.txt → empty scoped diff.
   run git-dd HEAD~1 -- feature2.txt

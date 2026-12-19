@@ -29,8 +29,8 @@ source_hug_json_libs() {
   local result
   result="$(parse_file_to_json $'A\tnewfile.txt')"
 
-  echo "$result" | jq -e '.path == "newfile.txt"' >/dev/null
-  echo "$result" | jq -e '.status == "added"' >/dev/null
+  echo "$result" | jq -e '.path == "newfile.txt"' > /dev/null
+  echo "$result" | jq -e '.status == "added"' > /dev/null
 }
 
 @test "parse_file_to_json: handles deleted files" {
@@ -39,8 +39,8 @@ source_hug_json_libs() {
   local result
   result="$(parse_file_to_json $'D\tdeleted.txt')"
 
-  echo "$result" | jq -e '.path == "deleted.txt"' >/dev/null
-  echo "$result" | jq -e '.status == "deleted"' >/dev/null
+  echo "$result" | jq -e '.path == "deleted.txt"' > /dev/null
+  echo "$result" | jq -e '.status == "deleted"' > /dev/null
 }
 
 @test "parse_file_to_json: handles renamed files (3 fields)" {
@@ -49,8 +49,8 @@ source_hug_json_libs() {
   local result
   result="$(parse_file_to_json $'R100\told.txt\tnew.txt')"
 
-  echo "$result" | jq -e '.path == "new.txt"' >/dev/null
-  echo "$result" | jq -e '.status == "renamed"' >/dev/null
+  echo "$result" | jq -e '.path == "new.txt"' > /dev/null
+  echo "$result" | jq -e '.status == "renamed"' > /dev/null
 }
 
 @test "parse_file_to_json: handles copied files" {
@@ -59,22 +59,22 @@ source_hug_json_libs() {
   local result
   result="$(parse_file_to_json $'C100\toriginal.txt\tcopy.txt')"
 
-  echo "$result" | jq -e '.path == "copy.txt"' >/dev/null
-  echo "$result" | jq -e '.status == "copied"' >/dev/null
+  echo "$result" | jq -e '.path == "copy.txt"' > /dev/null
+  echo "$result" | jq -e '.status == "copied"' > /dev/null
 }
 
 @test "parse_file_to_json: returns empty for invalid input" {
   source_hug_json_libs
 
   local result
-  result="$(parse_file_to_json "" 2>/dev/null || true)"
+  result="$(parse_file_to_json "" 2> /dev/null || true)"
 
   [[ -z "$result" ]]
 }
 
 @test "collect_git_files_json: collects staged files correctly" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -88,12 +88,12 @@ source_hug_json_libs() {
   [[ ${#files[@]} -eq 1 ]]
   local joined="${files[*]:-}"
   echo "$joined" | grep -q '"path".*"file.txt"'
-  echo "$joined" | grep -q '"status".*"added"'  # New files are "added" not "modified"
+  echo "$joined" | grep -q '"status".*"added"' # New files are "added" not "modified"
 }
 
 @test "collect_git_files_json: collects untracked files correctly" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo)
   cd "$TEST_REPO" || return 1
 
@@ -109,7 +109,7 @@ source_hug_json_libs() {
 
 @test "collect_git_files_json: handles renamed files correctly" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -117,7 +117,7 @@ source_hug_json_libs() {
   git add old.txt
   git commit -m "add old"
 
-  rm -f new.txt  # Remove any existing file first
+  rm -f new.txt # Remove any existing file first
   git mv old.txt new.txt
   git add -A
 
@@ -131,7 +131,7 @@ source_hug_json_libs() {
 
 @test "collect_git_files_json: returns empty for no files" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -142,7 +142,7 @@ source_hug_json_libs() {
 
 @test "collect_git_files_json: collects unstaged files correctly" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -159,7 +159,7 @@ source_hug_json_libs() {
 
 @test "collect_git_files_json: collects ignored files correctly" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -193,7 +193,7 @@ source_hug_json_libs() {
 
 @test "collect_git_files_json: collects conflicted files with conflict status" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   TEST_REPO=$(create_test_repo_with_history)
   cd "$TEST_REPO" || return 1
 
@@ -209,7 +209,7 @@ source_hug_json_libs() {
   echo "branch2 change" > conflict-file.txt
   git add conflict-file.txt
   git commit -q -m "Change on branch2"
-  git merge --no-commit --no-ff branch1 2>/dev/null || true
+  git merge --no-commit --no-ff branch1 2> /dev/null || true
 
   local -a files=()
   mapfile -t files < <(collect_git_files_json "conflicted")
@@ -253,7 +253,7 @@ setup_json_pathspec_fixture() {
 
 @test "output_json_status_unified: pathspecs after -- scope the envelope (two-sided)" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
 
   run output_json_status_unified --filter staged -- src/
@@ -272,7 +272,7 @@ setup_json_pathspec_fixture() {
   # zero-length arrays present, summary counts 0. The shape must not change
   # just because the scope matched nothing.
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
 
   run output_json_status_unified --filter staged -- docs/none/
@@ -285,7 +285,7 @@ setup_json_pathspec_fixture() {
 
 @test "output_json_status_unified: pathspec spelled '--cwd' scopes, does not toggle" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
   echo cwd1 > ./--cwd
   git add -- ./--cwd
@@ -301,7 +301,7 @@ setup_json_pathspec_fixture() {
 
 @test "collect_git_files_json: forwards pathspecs after -- (staged, two-sided)" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
 
   local -a files=()
@@ -314,7 +314,7 @@ setup_json_pathspec_fixture() {
 
 @test "collect_git_files_json: forwards pathspecs after -- (untracked, two-sided)" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
   echo untracked > src/new.txt
   echo untracked > root-new.txt
@@ -329,7 +329,7 @@ setup_json_pathspec_fixture() {
 
 @test "collect_git_files_json: pathspec spelled '--cwd' stays data" {
   local TEST_REPO
-  source_hug_json_libs  # Source libraries before cd
+  source_hug_json_libs # Source libraries before cd
   setup_json_pathspec_fixture
   echo cwd1 > ./--cwd
   git add -- ./--cwd

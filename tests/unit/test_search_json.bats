@@ -172,7 +172,7 @@ teardown() {
   # Assert
   assert_success
   assert_valid_json "$output"
-  refute_output --partial $'\e['  # No ANSI escape codes
+  refute_output --partial $'\e[' # No ANSI escape codes
 }
 
 @test "hug lc --json: no ANSI colors in JSON" {
@@ -187,7 +187,7 @@ teardown() {
   # Assert
   assert_success
   assert_valid_json "$output"
-  refute_output --partial $'\e['  # No ANSI escape codes
+  refute_output --partial $'\e[' # No ANSI escape codes
 }
 
 @test "hug lf --json: error handling" {
@@ -201,11 +201,11 @@ teardown() {
   assert_failure
 
   # Validate error JSON (might not be JSON if critical error)
-  if echo "$output" | jq . >/dev/null 2>&1; then
+  if echo "$output" | jq . > /dev/null 2>&1; then
     # If it's valid JSON, check for error fields
-    echo "$output" | jq -e '.error' >/dev/null || fail "Missing 'error' field in JSON output"
-    echo "$output" | jq -e '.error.type' >/dev/null || fail "Missing 'error.type' field"
-    echo "$output" | jq -e '.error.message' >/dev/null || fail "Missing 'error.message' field"
+    echo "$output" | jq -e '.error' > /dev/null || fail "Missing 'error' field in JSON output"
+    echo "$output" | jq -e '.error.type' > /dev/null || fail "Missing 'error.type' field"
+    echo "$output" | jq -e '.error.message' > /dev/null || fail "Missing 'error.message' field"
   fi
   # If it's not JSON, that's also acceptable for critical errors
 }

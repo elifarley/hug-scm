@@ -124,7 +124,7 @@ teardown() {
 @test "is_range: returns 0 (true) for double-dot range" {
   run is_range "HEAD~3..HEAD"
   assert_success
-  assert_output ""  # No output, just return code 0
+  assert_output "" # No output, just return code 0
 }
 
 @test "is_range: returns 0 (true) for branch range" {
@@ -278,7 +278,7 @@ teardown() {
   refute_output --partial "File stats:"
 
   # But should still have actual content
-  assert_output --partial "Add feature"  # From our test commits
+  assert_output --partial "Add feature" # From our test commits
 }
 
 ################################################################################
@@ -697,7 +697,7 @@ _setup_show_merge_fixture() {
 @test "show_single_commit: LLM format shows stats by default" {
   run show_single_commit HEAD false llm true
   assert_success
-  
+
   # Should have stats section by default in LLM format
   assert_output --partial "<stats>"
   assert_output --partial "</stats>"
@@ -706,7 +706,7 @@ _setup_show_merge_fixture() {
 @test "show_single_commit: LLM format hides stats with show_stats=false" {
   run show_single_commit HEAD false llm false
   assert_success
-  
+
   # Should NOT have stats section when show_stats=false
   refute_output --partial "<stats>"
   refute_output --partial "</stats>"
@@ -715,7 +715,7 @@ _setup_show_merge_fixture() {
 @test "show_single_commit: standard format shows stats by default" {
   run show_single_commit HEAD false standard true
   assert_success
-  
+
   # Should have file stats section
   assert_output --partial "File stats:"
 }
@@ -723,7 +723,7 @@ _setup_show_merge_fixture() {
 @test "show_single_commit: standard format hides stats with show_stats=false" {
   run show_single_commit HEAD false standard false
   assert_success
-  
+
   # Should NOT have file stats section
   refute_output --partial "File stats:"
 }
@@ -802,9 +802,9 @@ _setup_show_merge_fixture() {
   git add -A && git commit -qm second
   run show_changed_file_names "HEAD"
   assert_success
-  assert_line "renamed.txt"   # display contract: new path only
+  assert_line "renamed.txt" # display contract: new path only
   refute_line "plain.txt"   # display contract: old path must NOT appear
-  assert_line "café.txt"      # non-ASCII raw (quotePath pin)
+  assert_line "café.txt"    # non-ASCII raw (quotePath pin)
 }
 
 @test "show_changed_file_names: -z leading token threads through to NUL output" {

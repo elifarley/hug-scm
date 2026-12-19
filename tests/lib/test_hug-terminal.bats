@@ -6,7 +6,7 @@ load '../test_helper'
 @test "hug-terminal: loads without errors" {
   # Act
   run bash -c "cd '$BATS_TEST_DIRNAME/../..'; source 'git-config/lib/hug-terminal'; echo 'loaded'"
-  
+
   # Assert
   assert_success
   assert_output --partial "loaded"
@@ -26,7 +26,7 @@ load '../test_helper'
     [[ -n \"\${GREY+x}\" ]] && echo 'GREY defined'
     [[ -n \"\${NC+x}\" ]] && echo 'NC defined'
   "
-  
+
   assert_success
   assert_output --partial "RED defined"
   assert_output --partial "GREEN defined"
@@ -45,7 +45,7 @@ load '../test_helper'
     source 'git-config/lib/hug-terminal'
     RED='modified' 2>&1 || echo 'readonly'
   "
-  
+
   # Assert
   assert_output --partial "readonly"
 }
@@ -57,7 +57,7 @@ load '../test_helper'
     source 'git-config/lib/hug-terminal'
     bash -c 'if [[ -n \"\${RED+x}\" ]]; then echo \"exported\"; fi'
   "
-  
+
   # Assert
   assert_output "exported"
 }
@@ -69,7 +69,7 @@ load '../test_helper'
     source 'git-config/lib/hug-terminal'
     if [[ -z \"\$RED\" ]]; then echo 'empty'; fi
   "
-  
+
   # Assert - colors should be empty when not a tty
   assert_output "empty"
 }

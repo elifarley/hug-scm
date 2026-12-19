@@ -299,7 +299,7 @@ setup_diverged_branches() {
   # Create a worktree for the feature branch so it's "checked out" there
   local wt_path
   wt_path=$(mktemp -d -p "$BATS_TEST_TMPDIR" -t "hug-mff-wt-XXXXXX")
-  git worktree add "$wt_path" feature 2>/dev/null || true
+  git worktree add "$wt_path" feature 2> /dev/null || true
 
   # Advance main beyond feature so we can try to fast-forward feature to main
   git checkout -q main
@@ -313,7 +313,7 @@ setup_diverged_branches() {
   local mff_exit=$status
 
   # Cleanup worktree before assertions to avoid side effects
-  git worktree remove "$wt_path" --force 2>/dev/null || rm -rf "$wt_path"
+  git worktree remove "$wt_path" --force 2> /dev/null || rm -rf "$wt_path"
 
   # The worktree safety check should have fired (error or early exit)
   [ "$mff_exit" -ne 0 ] || fail "Expected mff to reject moving branch checked out in worktree"

@@ -132,7 +132,7 @@ teardown() {
   local bare_repo="/tmp/test-existing-$$.git"
   git init --bare "$bare_repo"
   git remote add myremote "$bare_repo"
-  git push -u myremote main >/dev/null 2>&1
+  git push -u myremote main > /dev/null 2>&1
 
   # Make another commit
   echo "change" >> file1.txt
@@ -153,7 +153,7 @@ teardown() {
   git init --bare "$bare1"
   git init --bare "$bare2"
   git remote add oldremote "$bare1"
-  git push -u oldremote main >/dev/null 2>&1
+  git push -u oldremote main > /dev/null 2>&1
 
   # Make another commit
   echo "change" >> file1.txt

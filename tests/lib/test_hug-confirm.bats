@@ -22,10 +22,10 @@ teardown() {
 @test "hug-confirm: prompt_confirm_warn succeeds with HUG_FORCE" {
   # Arrange
   export HUG_FORCE=true
-  
+
   # Act
   run prompt_confirm_warn
-  
+
   # Assert
   assert_success
 }
@@ -42,7 +42,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'y' | prompt_confirm_warn
   "
-  
+
   # Assert
   assert_success
 }
@@ -59,7 +59,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'Y' | prompt_confirm_warn
   "
-  
+
   # Assert
   assert_success
 }
@@ -76,7 +76,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'n' | prompt_confirm_warn
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Cancelled"
@@ -94,7 +94,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'N' | prompt_confirm_warn
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Cancelled"
@@ -112,7 +112,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
     prompt_confirm_warn < /dev/null
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Cancelled"
@@ -130,7 +130,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'y' | prompt_confirm_warn 'Continue? [y/N]: '
   "
-  
+
   # Assert
   assert_success
 }
@@ -138,10 +138,10 @@ teardown() {
 @test "hug-confirm: prompt_confirm_danger succeeds with HUG_FORCE" {
   # Arrange
   export HUG_FORCE=true
-  
+
   # Act
   run prompt_confirm_danger "delete"
-  
+
   # Assert
   assert_success
 }
@@ -158,7 +158,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'delete' | prompt_confirm_danger 'delete'
   "
-  
+
   # Assert
   assert_success
 }
@@ -175,7 +175,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo 'wrong' | prompt_confirm_danger 'delete'
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Cancelled"
@@ -193,7 +193,7 @@ teardown() {
     source 'git-config/lib/hug-confirm'
      echo '' | prompt_confirm_danger 'delete'
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Cancelled"

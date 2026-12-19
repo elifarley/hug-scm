@@ -25,8 +25,8 @@ teardown() {
 ################################################################################
 
 @test "handle_standard_operation: aligned + untracked-only -> 'Already at target' (no tracked-reset message)" {
-  git checkout -q -b feature 2>/dev/null || true
-  echo "note" > untracked.txt     # untracked only, no tracked changes
+  git checkout -q -b feature 2> /dev/null || true
+  echo "note" > untracked.txt # untracked only, no tracked changes
   target=$(git rev-parse HEAD)
   run handle_standard_operation "moving" "$target" false
   assert_output --partial "Already at target"
@@ -34,7 +34,7 @@ teardown() {
 }
 
 @test "handle_standard_operation: aligned + tracked-dirty + skip=false -> tracked-reset message" {
-  echo "edit" >> feature1.txt     # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   target=$(git rev-parse HEAD)
   run handle_standard_operation "moving" "$target" false
   assert_output --partial "local tracked changes will be reset"
@@ -46,15 +46,16 @@ teardown() {
 
 @test "handle_upstream_operation: missing tier arg is a hard error" {
   create_test_repo_with_history
-  git checkout -q -b feature 2>/dev/null || true
+  git checkout -q -b feature 2> /dev/null || true
   echo x >> feature1.txt && git commit -qam "ahead"
-  run handle_upstream_operation "moving"     # only the verb, no tier -> ${2:?} fires
+  run handle_upstream_operation "moving" # only the verb, no tier -> ${2:?} fires
   assert_failure
 }
 
 @test "handle_upstream_operation: tier=warn auto-confirms under HUG_YES" {
   create_test_repo_with_history
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "up-warn-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -68,7 +69,8 @@ teardown() {
 
 @test "handle_upstream_operation: tier=danger refuses HUG_YES (exit 3)" {
   create_test_repo_with_history
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "up-danger-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -106,8 +108,9 @@ teardown() {
   # The old guard was `count target..HEAD == 0`, which is ALSO true when HEAD is BEHIND the
   # target (a forward target), so the mover silently no-op'ed. is_same_commit (exact SHA equality)
   # is the correct guard: a forward target is NOT aligned and must proceed.
-  local descendant; descendant=$(git rev-parse HEAD)
-  git update-ref HEAD HEAD~1                  # move HEAD back one (plumbing; avoids git reset/checkout)
+  local descendant
+  descendant=$(git rev-parse HEAD)
+  git update-ref HEAD HEAD~1 # move HEAD back one (plumbing; avoids git reset/checkout)
   run handle_standard_operation "move back" "$descendant"
   assert_success                              # returns past the guard (does not exit 0 early)
   refute_output --partial "Already at target" # the guard was NOT taken
@@ -170,8 +173,9 @@ teardown() {
   # returns 3 because its SECOND arg fails — NOT because the target is invalid. The exit-3
   # arm must disambiguate: a valid target means HEAD is the problem, and the natural recovery
   # is `hug h restore <target> --<op>`. Pre-fix this mislabeled a valid SHA as "not a valid commit".
-  local saved; saved=$(git rev-parse HEAD)
-  git update-ref -d HEAD                           # -> unborn HEAD
+  local saved
+  saved=$(git rev-parse HEAD)
+  git update-ref -d HEAD # -> unborn HEAD
   run validate_backward_target "$saved" "back"
   assert_failure
   assert_output --partial "cannot resolve HEAD"
@@ -180,8 +184,9 @@ teardown() {
 }
 
 @test "validate_backward_target: forward (descendant) target -> 'ahead of HEAD' + pasteable restore hint" {
-  local descendant; descendant=$(git rev-parse HEAD)
-  git update-ref HEAD HEAD~1                  # plumbing: HEAD back one, descendant now ahead
+  local descendant
+  descendant=$(git rev-parse HEAD)
+  git update-ref HEAD HEAD~1 # plumbing: HEAD back one, descendant now ahead
   run validate_backward_target "$descendant" "back"
   assert_failure
   assert_output --partial "is ahead of HEAD by 1 commit(s)"
@@ -189,20 +194,25 @@ teardown() {
 }
 
 @test "validate_backward_target: diverged target -> silent pass (sideways move preserved)" {
-  git checkout -q -b diverger                 # branch at HEAD
-  echo "d" > diverger.txt; git add diverger.txt; git commit -q -m "branch diverges"
-  git checkout -q -                           # back to the original branch
-  echo "l" > local-only.txt; git add local-only.txt; git commit -q -m "HEAD diverges"
+  git checkout -q -b diverger # branch at HEAD
+  echo "d" > diverger.txt
+  git add diverger.txt
+  git commit -q -m "branch diverges"
+  git checkout -q - # back to the original branch
+  echo "l" > local-only.txt
+  git add local-only.txt
+  git commit -q -m "HEAD diverges"
   run validate_backward_target "diverger" "undo"
   assert_success
-  [ -z "$output" ]                            # contract: diverged is silent — no info/warning either
+  [ -z "$output" ] # contract: diverged is silent — no info/warning either
 }
 
 @test "validate_backward_target: ancestor and self -> silent pass" {
   run validate_backward_target "HEAD~1" "back"
   assert_success
   [ -z "$output" ]
-  local self; self=$(git rev-parse HEAD)
+  local self
+  self=$(git rev-parse HEAD)
   run validate_backward_target "$self" "back"
   assert_success
   [ -z "$output" ]
@@ -216,7 +226,8 @@ teardown() {
 
 # Shared fixture: repo + bare origin + push + attached upstream (HEAD synced with origin).
 setup_synced_upstream() {
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   REMOTE_REPO=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "up-synced-origin-XXXXXX")/origin.git
   git init --bare -q "$REMOTE_REPO"
   git remote add origin "$REMOTE_REPO"
@@ -239,7 +250,7 @@ advance_remote() {
   local i=1
   while [ "$i" -le "$n" ]; do
     git -C "$clone_dir" -c user.email=test@test -c user.name=test \
-        commit -q --allow-empty -m "remote advance $i"
+      commit -q --allow-empty -m "remote advance $i"
     i=$((i + 1))
   done
   git -C "$clone_dir" push -q origin "HEAD:refs/heads/$branch"
@@ -286,7 +297,7 @@ advance_remote() {
 
 @test "#235 symmetry: commit_offset guard pinned — failing offset in the ==0 branch -> non-zero" {
   create_test_repo_with_history
-  setup_synced_upstream                    # count is 0 -> the ==0 branch executes
+  setup_synced_upstream # count is 0 -> the ==0 branch executes
   commit_offset() { return 1; }
   run handle_upstream_operation "moving back" "warn" "back" "discards local-only commits"
   assert_failure

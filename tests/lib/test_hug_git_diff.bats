@@ -31,8 +31,8 @@ _make_fixture() {
   _make_fixture
   run pinned_diff --name-only HEAD
   assert_success
-  refute_line --partial "$(git rev-parse HEAD)"   # --no-commit-id honored
-  assert_line "renamed.txt"                        # display contract: new path only
+  refute_line --partial "$(git rev-parse HEAD)" # --no-commit-id honored
+  assert_line "renamed.txt"                     # display contract: new path only
 }
 
 @test "pinned_diff: range dispatches to git diff" {
@@ -110,7 +110,7 @@ _make_fixture() {
   git config core.quotePath true
   run pinned_diff --name-only HEAD
   assert_success
-  assert_line 'café.txt'                    # raw, NOT "caf\303\251.txt"
+  assert_line 'café.txt' # raw, NOT "caf\303\251.txt"
   refute_output --partial 'caf\303\251'
 }
 
@@ -118,14 +118,14 @@ _make_fixture() {
   _make_fixture
   run pinned_diff --name-only 'HEAD~1'
   assert_success
-  assert_line '"back\\slash.txt"'           # git quotes structural chars unconditionally
+  assert_line '"back\\slash.txt"' # git quotes structural chars unconditionally
 }
 
 @test "pinned_diff: --stat non-ASCII flips raw (registered delta, both branches)" {
   _make_fixture
   run pinned_diff --stat HEAD
   assert_success
-  assert_output --partial 'café.txt'    # raw, not "caf\303\251.txt" (spec: pinned probe)
+  assert_output --partial 'café.txt' # raw, not "caf\303\251.txt" (spec: pinned probe)
   run pinned_diff --stat 'HEAD~1..HEAD'
   assert_output --partial 'café.txt'
 }
@@ -134,7 +134,7 @@ _make_fixture() {
   _make_fixture
   run pinned_diff --no-renames --name-only HEAD
   assert_success
-  assert_line 'plain.txt'                   # deleted side back in the list
+  assert_line 'plain.txt' # deleted side back in the list
   assert_line 'renamed.txt'
 }
 
@@ -162,7 +162,7 @@ _make_fixture() {
   cd sub
   run pinned_diff --name-only HEAD
   assert_success
-  assert_line 'sub/deep.txt'                # repo-relative, not deep.txt
+  assert_line 'sub/deep.txt' # repo-relative, not deep.txt
 }
 
 @test "pinned_diff: paths stay repo-relative under hostile diff.relative=true on the RANGE branch" {
@@ -172,42 +172,42 @@ _make_fixture() {
   cd sub
   run pinned_diff --name-only 'HEAD~1..HEAD'
   assert_success
-  assert_line 'sub/deep.txt'                # repo-relative, not deep.txt
+  assert_line 'sub/deep.txt' # repo-relative, not deep.txt
 }
 
 @test "pinned_diff: submodule pin defeats hostile diff.ignoreSubmodules=all" {
   local child="$BATS_TEST_TMPDIR/child-$$"
   git init -q "$child"
-  ( cd "$child" \
-    && git config user.email t@t.tld && git config user.name t \
-    && echo x > sub.txt && git add -A && git commit -qm subinit )
+  (cd "$child" &&
+    git config user.email t@t.tld && git config user.name t &&
+    echo x > sub.txt && git add -A && git commit -qm subinit)
   git -c protocol.file.allow=always submodule add -q "$child" sub
   git commit -qm addsub
   git config diff.ignoreSubmodules all
   run pinned_diff --name-only HEAD
   assert_success
-  assert_line 'sub'                         # shown despite hostile config
+  assert_line 'sub' # shown despite hostile config
 }
 
 @test "pinned_diff: submodule pin defeats hostile diff.ignoreSubmodules=all on the RANGE branch" {
   local child="$BATS_TEST_TMPDIR/child-$$"
   git init -q "$child"
-  ( cd "$child" \
-    && git config user.email t@t.tld && git config user.name t \
-    && echo x > sub.txt && git add -A && git commit -qm subinit )
+  (cd "$child" &&
+    git config user.email t@t.tld && git config user.name t &&
+    echo x > sub.txt && git add -A && git commit -qm subinit)
   git -c protocol.file.allow=always submodule add -q "$child" sub
   git commit -qm addsub
   # The submodule worktree is a SEPARATE repo (.git/modules/sub): it inherits
   # neither the parent's local identity nor any global one (CI runners have
   # none) — configure it before committing there, same as the child repo above.
-  ( cd sub \
-    && git config user.email t@t.tld && git config user.name t \
-    && echo y > sub.txt && git add -A && git commit -qm childchange )
+  (cd sub &&
+    git config user.email t@t.tld && git config user.name t &&
+    echo y > sub.txt && git add -A && git commit -qm childchange)
   git add sub && git commit -qm bumpsub
   git config diff.ignoreSubmodules all
   run pinned_diff --name-only 'HEAD~1..HEAD'
   assert_success
-  assert_line 'sub'                         # shown despite hostile config
+  assert_line 'sub' # shown despite hostile config
 }
 
 @test "pinned_diff: pathspec passthrough filters output" {
@@ -428,7 +428,7 @@ _make_octopus_fixture() {
     echo "$b" > "$b.txt" && git add "$b.txt" && git commit -qm "$b"
     git checkout -q main
   done
-  git merge -q --no-ff o1 o2 o3 -m octo >/dev/null 2>&1
+  git merge -q --no-ff o1 o2 o3 -m octo > /dev/null 2>&1
 }
 
 @test "pinned_diff: --merge-aware handles an octopus merge (3 parents, each side listed)" {

@@ -88,7 +88,6 @@ teardown() {
   assert_file_exists "untracked.txt"
 }
 
-
 @test "hug c: works with --quiet (minimal output)" {
   run hug c -m "Quiet commit" --quiet
   assert_success
@@ -104,25 +103,25 @@ teardown() {
   unset GIT_SEQUENCE_EDITOR
   unset VISUAL
   unset EDITOR
-  
+
   # Debug: Show environment before test
   echo "# Debug: Environment before test:" >&3
   echo "# GIT_EDITOR=${GIT_EDITOR:-<not set>}" >&3
   echo "# VISUAL=${VISUAL:-<not set>}" >&3
   echo "# EDITOR=${EDITOR:-<not set>}" >&3
-  
+
   # Export GIT_EDITOR before run command (not inline)
   export GIT_EDITOR="false"
   run hug c
-  
+
   # Debug output
   echo "# Exit status: $status" >&3
   echo "# Output:" >&3
   echo "$output" | sed 's/^/# /' >&3
-  
+
   assert_failure
   assert_output --regexp "[Tt]here was a problem with the editor"
-  
+
   # Restore original values (BATS runs tests in subshells, so this is defensive)
   [[ -n "$saved_git_sequence_editor" ]] && export GIT_SEQUENCE_EDITOR="$saved_git_sequence_editor"
   [[ -n "$saved_visual" ]] && export VISUAL="$saved_visual"
@@ -177,7 +176,7 @@ EDITORSCRIPT
   rm -f "$fake_editor"
 
   # Clean case: no staged, no args
-  git reset --hard HEAD  # Clean staging
+  git reset --hard HEAD # Clean staging
   run hug c
   assert_failure
   assert_output --partial "No staged changes found."
@@ -202,7 +201,7 @@ EDITORSCRIPT
   assert_success
   refute_output --partial "pathspec"
   refute_output --partial "empty string"
-  refute_output --partial "Committing staged file(s)"  # Quiet suppresses via HUG_QUIET call-site gate
+  refute_output --partial "Committing staged file(s)" # Quiet suppresses via HUG_QUIET call-site gate
 
   # Verify commit
   run git log -1 --format=%s
@@ -214,7 +213,7 @@ EDITORSCRIPT
 @test "hug c: amends last commit with --amend" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   echo "amend content" > amend.txt
   git add amend.txt
@@ -232,16 +231,16 @@ EDITORSCRIPT
   run git show --stat HEAD
   assert_output --partial "amend.txt"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug c: surfaces commit hook failures" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
-  cat > .git/hooks/commit-msg <<'HOOK'
+  cat > .git/hooks/commit-msg << 'HOOK'
 #!/usr/bin/env bash
 echo "rejecting commit from hook" >&2
 exit 1
@@ -255,14 +254,14 @@ HOOK
   assert_failure
   assert_output --partial "rejecting commit from hook"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug c: errors when author identity unknown" {
   local repo
   repo=$(create_temp_repo_dir)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Save and unset all possible sources of git identity to ensure test fails as expected
   local saved_git_author_name="${GIT_AUTHOR_NAME:-}"
@@ -273,43 +272,43 @@ HOOK
   unset GIT_AUTHOR_EMAIL
   unset GIT_COMMITTER_NAME
   unset GIT_COMMITTER_EMAIL
-  
+
   git init -q
-  
+
   # Temporarily unset global git config to ensure test isolation
   # Track existence separately from value to handle empty strings correctly
   local saved_global_name
   local saved_global_email
   local had_global_name=false
   local had_global_email=false
-  if git config --global user.name >/dev/null 2>&1; then
+  if git config --global user.name > /dev/null 2>&1; then
     saved_global_name="$(git config --global user.name)"
     had_global_name=true
   fi
-  if git config --global user.email >/dev/null 2>&1; then
+  if git config --global user.email > /dev/null 2>&1; then
     saved_global_email="$(git config --global user.email)"
     had_global_email=true
   fi
-  git config --global --unset user.name 2>/dev/null || true
-  git config --global --unset user.email 2>/dev/null || true
-  
+  git config --global --unset user.name 2> /dev/null || true
+  git config --global --unset user.email 2> /dev/null || true
+
   # Debug: Check git config
   echo "# Debug: Git config check:" >&3
   echo "# user.name in repo: $(git config --local user.name 2>&1 || echo '<not set>')" >&3
   echo "# user.email in repo: $(git config --local user.email 2>&1 || echo '<not set>')" >&3
   echo "# user.name global: $(git config --global user.name 2>&1 || echo '<not set>')" >&3
   echo "# user.email global: $(git config --global user.email 2>&1 || echo '<not set>')" >&3
-  
+
   echo "content" > file.txt
   git add file.txt
 
   run hug c -m "Should fail"
-  
+
   # Debug output
   echo "# Exit status: $status" >&3
   echo "# Output:" >&3
   echo "$output" | sed 's/^/# /' >&3
-  
+
   # Restore global config before assertions (in case they fail)
   if [[ "$had_global_name" == true ]]; then
     git config --global user.name "$saved_global_name"
@@ -317,7 +316,7 @@ HOOK
   if [[ "$had_global_email" == true ]]; then
     git config --global user.email "$saved_global_email"
   fi
-  
+
   assert_failure
   assert_output --partial "Author identity unknown"
 
@@ -328,7 +327,7 @@ HOOK
   [[ -n "$saved_git_committer_email" ]] && export GIT_COMMITTER_EMAIL="$saved_git_committer_email"
   : # To avoid affecting test result
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -344,53 +343,53 @@ HOOK
 @test "hug cmv: moves last commit to existing branch (cherry-pick) and stays on it" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   # Create target branch at HEAD~2 (not direct parent, to ensure cherry-pick creates new commit)
   git checkout -q -b target-branch HEAD~2
-  
+
   git checkout -q main
-  
+
   run hug cmv 1 target-branch --force
   assert_success
   refute_output --partial "Commits to be affected:"
   assert_output --partial "📊 1 commit since"
   assert_output --partial "📤 moving to target-branch:"
-  
+
   # Original branch reset back
   assert_equal "$(git rev-parse main)" "$(git rev-parse "$original_head~1")"
-  
+
   # Now on target-branch
   run git branch --show-current
   assert_output "target-branch"
-  
+
   # Commit moved to target-branch (new commit via cherry-pick)
   run git log -2 --oneline
   assert_line --index 0 --partial "Add main extra"
   # New commit hash when parent is different
   assert_not_equal "$(git rev-parse HEAD)" "$original_head"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: single unified preview for existing branch (no duplication)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   # Create existing target branch
   git checkout -q -b existing-target HEAD~1
   git checkout -q main
-  
+
   run hug cmv 1 existing-target --force
   assert_success
   refute_output --partial "Commits to be affected:"
@@ -406,21 +405,21 @@ HOOK
   local count=$(echo "$preview_section" | grep -c "$commit_hash")
   assert_equal "$count" 1
   assert_output --partial "📤 moving to existing-target:"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: detaches exact history to new branch (--new) and stays on it" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
   local expected_log
-  expected_log=$(git log --oneline HEAD~1..HEAD)  # Range to move (1 commit)
+  expected_log=$(git log --oneline HEAD~1..HEAD) # Range to move (1 commit)
 
   run hug cmv 1 new-detach --new --force
   assert_success
@@ -437,80 +436,80 @@ HOOK
 
   # New branch log matches exact range SHAs (no new commits)
   run git log --oneline HEAD~1..HEAD
-  assert_output "$expected_log"  # Exact match - just the moved commit(s)
+  assert_output "$expected_log" # Exact match - just the moved commit(s)
   assert_equal "$(git rev-parse HEAD)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: moves multiple commits to new branch (detach) and stays on it" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
   local expected_log
-  expected_log=$(git log --oneline HEAD~2..HEAD)  # Range to move (2 commits)
+  expected_log=$(git log --oneline HEAD~2..HEAD) # Range to move (2 commits)
 
   run hug cmv 2 new-branch --new --force
   assert_success
-  
+
   # Original branch reset back
   assert_equal "$(git rev-parse main)" "$(git rev-parse "$original_head~2")"
-  
+
   # Now on new-branch
   run git branch --show-current
   assert_output "new-branch"
 
   # New branch log matches exact range SHAs
   run git log --oneline HEAD~2..HEAD
-  assert_output "$expected_log"  # Exact match - just the moved commits
+  assert_output "$expected_log" # Exact match - just the moved commits
   assert_equal "$(git rev-parse HEAD)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: aborts if staged changes present" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   echo "staged" > staged.txt
   git add staged.txt
-  
+
   run hug cmv 1 target-branch --force
   assert_failure
   assert_output --partial "Require clean tracked working tree"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: aborts if unstaged changes present" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   echo "unstaged" >> README.md
-  
+
   run hug cmv 1 target-branch --force
   assert_failure
   assert_output --partial "Require clean tracked working tree"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: tracked-dirty tree still refuses the clean-gate (unified predicate)" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Modify a tracked file to create unstaged tracked changes
   echo "dirty edit" >> feature1.txt
@@ -519,14 +518,14 @@ HOOK
   assert_failure
   assert_output --partial "Require clean tracked working tree"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: untracked-only tree passes the clean-gate (reset --hard ignores untracked)" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Add an untracked file only — no tracked changes at all
   echo "untracked" > scratch.txt
@@ -534,14 +533,14 @@ HOOK
   run hug cmv 1 newbranch --new --force
   assert_success
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: requires confirmation without --force" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
 
@@ -559,36 +558,36 @@ HOOK
   run git rev-parse HEAD
   assert_output "$(git rev-parse main)"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: skips confirmation with --force and stays on target (existing)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
-  
+
   # Create target branch
   git checkout -q -b target-branch HEAD~1
   git checkout -q main
-  
+
   run hug cmv 1 target-branch --force
   assert_success
-  
+
   # Now on target-branch
   run git branch --show-current
   assert_output "target-branch"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: moves to existing branch and stays on it (with confirmation)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -599,7 +598,7 @@ HOOK
   git checkout -q main
 
   # Test accepting confirmation (type the action word "move")
-  export HUG_DISABLE_GUM=true  # Disable gum to use text-based prompts
+  export HUG_DISABLE_GUM=true # Disable gum to use text-based prompts
   run bash -c 'echo "cmv" | hug cmv 1 existing-target'
   assert_success
   assert_output --partial "1 commit since"
@@ -615,47 +614,47 @@ HOOK
   run git log -1 --oneline
   assert_line --index 0 --partial "Add main extra"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: handles upstream mode" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   # Create a mock remote
   git checkout -q main
   git remote add origin "$repo"
   git fetch -q origin
   git branch --set-upstream-to=origin/main
-  
+
   # Create a local commit on top
   echo "Local only" > local.txt
   git add local.txt
   git commit -q -m "Add local commit"
-  
+
   # Mock upstream commit (for test, move the local commit)
   run hug cmv -u new-upstream --new --force
   assert_success
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: prompts to create missing branch without --new (combined prompt, detach on y) and stays on it" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
   local expected_log
-  expected_log=$(git log --oneline HEAD~1..HEAD)  # Range to move
+  expected_log=$(git log --oneline HEAD~1..HEAD) # Range to move
 
   # Test accepting confirmation to create new branch (type action word "move")
-  export HUG_DISABLE_GUM=true  # Disable gum to use text-based prompts
+  export HUG_DISABLE_GUM=true # Disable gum to use text-based prompts
   run bash -c 'echo "cmv" | hug cmv 1 prompt-missing'
   assert_success
   assert_output --partial "📊 1 commit since"
@@ -674,24 +673,24 @@ HOOK
 
   # New branch log matches exact range SHAs
   run git log --oneline HEAD~1..HEAD
-  assert_output "$expected_log"  # Exact match - just the moved commit(s)
+  assert_output "$expected_log" # Exact match - just the moved commit(s)
   assert_equal "$(git rev-parse HEAD)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: aborts on 'n' to creation prompt without --new (combined prompt)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
 
   # Test declining confirmation (wrong word typed → cancelled)
-  export HUG_DISABLE_GUM=true  # Disable gum to use text-based prompts
+  export HUG_DISABLE_GUM=true # Disable gum to use text-based prompts
   run bash -c 'echo "n" | hug cmv 1 abort-missing'
   assert_failure
   assert_output --partial "Cancelled."
@@ -701,20 +700,20 @@ HOOK
   run bash -c "git branch -l | grep abort-missing"
   refute_output
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: auto-creates with --force on missing without --new (detach) and stays on it" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
   original_head=$(git rev-parse HEAD)
   local expected_log
-  expected_log=$(git log --oneline HEAD~1..HEAD)  # Range to move
+  expected_log=$(git log --oneline HEAD~1..HEAD) # Range to move
   local target_short
   target_short=$(git rev-parse --short "${original_head}~1")
 
@@ -736,17 +735,17 @@ HOOK
 
   # New branch log matches exact range SHAs
   run git log --oneline HEAD~1..HEAD
-  assert_output "$expected_log"  # Exact match - just the moved commit(s)
+  assert_output "$expected_log" # Exact match - just the moved commit(s)
   assert_equal "$(git rev-parse HEAD)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: post-op message for auto-creation with --force (detach)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local target_short
@@ -756,14 +755,14 @@ HOOK
   assert_success
   assert_output --partial "Created and moved 1 commit to new branch 'post-force'. Now on 'post-force'."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: post-op message for existing branch (cherry-pick)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local target_short
@@ -776,14 +775,14 @@ HOOK
   assert_success
   assert_output --partial "Moved 1 commit to 'existing-target'. Now on 'existing-target'."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: aborts with cherry-pick conflict on existing branch" {
   local repo
   repo=$(create_test_repo_with_cherry_pick_conflict)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   run hug cmv 1 conflict-target --force
@@ -793,29 +792,29 @@ HOOK
   run git status --porcelain
   assert_output --partial "UU feature1.txt"
 
-  git cherry-pick --abort >/dev/null 2>&1 || true
+  git cherry-pick --abort > /dev/null 2>&1 || true
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: errors on invalid branch name" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   run hug cmv 1 "invalid branch" --new --force
   assert_failure
   assert_output --partial "invalid branch"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: errors on invalid commit target" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   run hug cmv deadbeef target-branch --force
   assert_failure
@@ -826,16 +825,16 @@ HOOK
     fail "Expected target-branch to not exist, found: $output"
   fi
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: errors when run from detached HEAD" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
-  git checkout --detach HEAD >/dev/null 2>&1
+  git checkout --detach HEAD > /dev/null 2>&1
 
   run hug cmv 1 target-branch --force
   assert_failure
@@ -843,14 +842,14 @@ HOOK
 
   git checkout -q main
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: detaches local-only commits to new branch with -u" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   local upstream_sha
   upstream_sha=$(git rev-parse origin/main)
@@ -868,14 +867,14 @@ HOOK
   git checkout -q upstream-detach
   assert_equal "$(git rev-parse HEAD)" "$local_sha"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: moves local-only commits to existing branch with -u" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q -b existing-target origin/main
   echo "target branch content" > target.txt
@@ -900,27 +899,27 @@ HOOK
   assert_output "Local existing commit"
   assert_not_equal "$(git rev-parse HEAD)" "$local_sha"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: errors on -u without upstream" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   run hug cmv -u missing --new --force
   assert_failure
   assert_output --partial "upstream"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: supports --quiet with --force" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   run hug cmv 1 quiet-branch --new --force --quiet
   assert_success
@@ -928,14 +927,14 @@ HOOK
     fail "Expected no output in quiet mode, got: $output"
   fi
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: no branch created when moving 0 commits" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   run hug cmv 0 zero-branch --force
   assert_success
@@ -946,7 +945,7 @@ HOOK
     fail "Expected zero-branch to not exist, found: $output"
   fi
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -959,14 +958,14 @@ HOOK
 @test "hug cmv: handles no commits to move gracefully" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   git checkout -q main
   run hug cmv 0 new-branch --new --force
   assert_success
   assert_output --partial "No commits to move"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -980,7 +979,7 @@ HOOK
 @test "hug cmv: aligned target (HEAD) -> 'already at' message, branch unmoved" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q -b feature
   local before
@@ -993,14 +992,14 @@ HOOK
   # Current branch did NOT move (guard exits before any reset)
   [ "$(git rev-parse HEAD)" = "$before" ]
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: descendant target -> 'is a descendant of HEAD' message, branch unmoved" {
   local repo
   repo=$(create_test_repo_with_history)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q -b feature
   # Current HEAD becomes the FORWARD (descendant) target; then move feature back one commit so
@@ -1018,7 +1017,7 @@ HOOK
   # Current branch did NOT move forward (no forward-hard-reset regression)
   [ "$(git rev-parse HEAD)" = "$before" ]
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1031,29 +1030,29 @@ HOOK
 @test "hug cmv: -y is refused (danger tier, exit 3)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   git checkout -q -b target-branch HEAD~1
   git checkout -q main
 
   run hug cmv 1 target-branch -y
-  [ "$status" -eq 3 ]      # HUG_EX_BLOCKED — danger-tier ops refuse -y
-  [ "$status" -ne 0 ]      # backstop: a sourcing-order regression fails noisily, not silently
+  [ "$status" -eq 3 ] # HUG_EX_BLOCKED — danger-tier ops refuse -y
+  [ "$status" -ne 0 ] # backstop: a sourcing-order regression fails noisily, not silently
   assert_output --partial "Dangerous operation requires --force (not -y)"
 
   # HEAD unchanged (operation didn't proceed)
   run git branch --show-current
   assert_output "main"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: -f proceeds (danger tier skips confirmation)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   git checkout -q -b target-branch HEAD~1
@@ -1066,7 +1065,7 @@ HOOK
   run git branch --show-current
   assert_output "target-branch"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1082,7 +1081,7 @@ HOOK
   # its own repo — not chained here.
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   git checkout -q -b target-branch HEAD~1
@@ -1094,7 +1093,7 @@ HOOK
   assert_success
   assert_output --partial "hug cmv 1 main"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1104,7 +1103,7 @@ HOOK
   # semantics match the loud test exactly.
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   git checkout -q -b target-branch HEAD~1
@@ -1114,7 +1113,7 @@ HOOK
   assert_success
   refute_output --partial "hug cmv 1 main"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1128,7 +1127,7 @@ HOOK
   # must still fire with the inverse-cmv recipe.
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
   git checkout -q main
   # fresh-target-branch does NOT exist — cmv will auto-create it (new-branch
   # path). Name avoids collisions with feature/branch, feature-1/2, hotfix-1.
@@ -1137,14 +1136,14 @@ HOOK
   assert_output --partial "Created and moved"
   assert_output --partial "hug cmv 1 main"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: current branch changes after success (reason recovery is incomplete)" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
 
@@ -1156,7 +1155,7 @@ HOOK
   assert_output "new-branch"
   refute_output "main"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1177,7 +1176,6 @@ HOOK
   assert_output --partial "Ensure the target branch has a worktree"
 }
 
-
 # -----------------------------------------------------------------------------
 # Post-Commit Push Suggestion Tests
 # -----------------------------------------------------------------------------
@@ -1186,7 +1184,7 @@ HOOK
   # Setup repo with upstream
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Make a change and commit
   echo "new content" > newfile.txt
@@ -1198,7 +1196,7 @@ HOOK
   # Should suggest bpush since we're on a branch with upstream
   assert_output --partial "Ready to push? Use \"hug bpush\""
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1216,19 +1214,19 @@ HOOK
   refute_output --partial "Ready to push? Use"
   refute_output --partial "bpush"
 
-  git checkout -q main 2>/dev/null || git checkout -q master
+  git checkout -q main 2> /dev/null || git checkout -q master
 }
 
 @test "hug c: suggests bpushf after amending pushed commit" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push a commit
   echo "original content" > file.txt
   git add file.txt
   git commit -q -m "Original commit"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Amend the commit to make it diverge from upstream
   echo "amended content" >> file.txt
@@ -1239,14 +1237,14 @@ HOOK
   # Should suggest bpushf since commit diverged from upstream
   assert_output --partial "Commit amended. Use \"hug bpushf\" to force-push safely."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug c: respects HUG_QUIET for suggestions" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Make a change and commit with quiet mode
   echo "new content" > newfile.txt
@@ -1258,14 +1256,14 @@ HOOK
   refute_output --partial "Ready to push? Use"
   refute_output --partial "bpush"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug ca: suggests bpush after commit all tracked" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Make unstaged changes
   echo "tracked changes" > tracked.txt
@@ -1276,14 +1274,14 @@ HOOK
   # Should suggest bpush since we're on a branch with upstream
   assert_output --partial "Ready to push? Use \"hug bpush\""
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug caa: suggests bpush after commit all" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Make changes (tracked and untracked)
   echo "tracked changes" > tracked.txt
@@ -1294,20 +1292,20 @@ HOOK
   # Should suggest bpush since we're on a branch with upstream
   assert_output --partial "Ready to push? Use \"hug bpush\""
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmod: suggests bpushf after amending pushed commit" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push initial commit
   echo "initial" > amend.txt
   git add amend.txt
   git commit -q -m "Initial"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Stage changes for amend
   echo "amended" >> amend.txt
@@ -1318,14 +1316,14 @@ HOOK
   # Should suggest bpushf since we amended a pushed commit
   assert_output --partial "Commit amended. Use \"hug bpushf\" to force-push safely."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmod: suggests bpush after amending unpushed commit" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create initial commit (not pushed)
   echo "initial" > amend.txt
@@ -1341,20 +1339,20 @@ HOOK
   # Should suggest bpush (not bpushf) since we haven't pushed yet
   assert_output --partial "Ready to push? Use \"hug bpush\""
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmoda: suggests bpushf after amending pushed commit with all tracked" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push initial commit
   echo "initial" > cma.txt
   git add cma.txt
   git commit -q -m "Initial"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Make unstaged changes
   echo "amended" >> cma.txt
@@ -1364,14 +1362,14 @@ HOOK
   # Should suggest bpushf since we amended a pushed commit
   assert_output --partial "Commit amended. Use \"hug bpushf\" to force-push safely."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmoda: suggests bpush after amending unpushed commit" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create initial commit (not pushed)
   echo "initial" > cma.txt
@@ -1386,7 +1384,7 @@ HOOK
   # Should suggest bpush (not bpushf) since we haven't pushed yet
   assert_output --partial "Ready to push? Use \"hug bpush\""
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1405,19 +1403,19 @@ HOOK
   refute_output --partial "Ready to push? Use"
   refute_output --partial "bpush"
 
-  git checkout -q main 2>/dev/null || git checkout -q master
+  git checkout -q main 2> /dev/null || git checkout -q master
 }
 
 @test "hug c: neutral diverged message after regular commit on diverged HEAD" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push a commit
   echo "original" > file.txt
   git add file.txt
   git commit -q -m "Original"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Amend to diverge HEAD from upstream
   echo "amended" >> file.txt
@@ -1433,14 +1431,14 @@ HOOK
   assert_output --partial "Local and remote histories differ"
   refute_output --partial "Commit amended"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug caa: shows push suggestion only once" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   echo "tracked" > tracked.txt
   echo "untracked" > untracked.txt
@@ -1452,20 +1450,20 @@ HOOK
   count=$(echo "$output" | grep -c "Ready to push")
   [[ "$count" -eq 1 ]]
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug c: shows amended message with explicit --amend on diverged HEAD" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push a commit
   echo "original" > file.txt
   git add file.txt
   git commit -q -m "Original"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Amend to diverge HEAD from upstream
   echo "amended" >> file.txt
@@ -1475,20 +1473,20 @@ HOOK
   assert_success
   assert_output --partial "Commit amended. Use \"hug bpushf\" to force-push safely."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug ca: detects --amend and shows amended message on diverged HEAD" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push a commit
   echo "original" > file.txt
   git add file.txt
   git commit -q -m "Original"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Amend via ca --amend
   echo "amended" >> file.txt
@@ -1497,20 +1495,20 @@ HOOK
   assert_success
   assert_output --partial "Commit amended. Use \"hug bpushf\" to force-push safely."
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug caa: detects --amend and shows amended message" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Create and push a commit
   echo "original" > file.txt
   git add file.txt
   git commit -q -m "Original"
-  git push -q origin main 2>/dev/null || true
+  git push -q origin main 2> /dev/null || true
 
   # Amend via caa --amend --no-edit --force
   echo "amended" >> file.txt
@@ -1522,14 +1520,14 @@ HOOK
   count=$(echo "$output" | grep -c "Commit amended")
   [[ "$count" -eq 1 ]]
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug c: respects HUG_QUIET=T via --quiet flag" {
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   echo "new content" > newfile.txt
   git add newfile.txt
@@ -1540,7 +1538,7 @@ HOOK
   refute_output --partial "Ready to push? Use"
   refute_output --partial "bpush"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1575,7 +1573,7 @@ HOOK
   local _out _err
   _out=$(mktemp)
   _err=$(mktemp)
-  hug c -m "cap test" >"$_out" 2>"$_err"
+  hug c -m "cap test" > "$_out" 2> "$_err"
   local _exit=$?
   # stderr must show total count (12) and the overflow marker
   grep -q "Committing staged file(s) (12):" "$_err"
@@ -1621,7 +1619,7 @@ HOOK
   local _out _err
   _out=$(mktemp)
   _err=$(mktemp)
-  hug c -m "stream test" >"$_out" 2>"$_err"
+  hug c -m "stream test" > "$_out" 2> "$_err"
   # stdout must NOT contain the preview header or the staged filename
   # shellcheck disable=SC2314  # ! before grep is intentional negative assertion
   ! grep -q "Committing staged file(s)" "$_out"
@@ -1646,7 +1644,7 @@ HOOK
 @test "hug cmv: --wt flagship — new branch + worktree, stays on source" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1680,7 +1678,7 @@ HOOK
   assert_worktree_exists "$wt"
   assert_worktree_branch "$wt" "cmv-target"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -1694,7 +1692,7 @@ HOOK
   # not just correct-by-inspection. See PR #264 review for the gap this closes.
   local repo
   repo=$(create_test_repo_with_remote_upstream)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   local upstream_sha
   upstream_sha=$(git rev-parse origin/main)
@@ -1737,7 +1735,7 @@ HOOK
   assert_worktree_exists "$wt"
   assert_worktree_branch "$wt" "upstream-wt"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -1745,7 +1743,7 @@ HOOK
 @test "hug cmv: --wt missing branch without --new cancels (non-interactive) and mutates nothing" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1767,7 +1765,7 @@ HOOK
   run git worktree list --porcelain
   refute_output --partial "missing"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -1786,7 +1784,7 @@ HOOK
 @test "hug cmv: --wt existing branch without worktree — create wt + cherry-pick" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1844,7 +1842,7 @@ HOOK
   assert_worktree_exists "$wt"
   assert_worktree_branch "$wt" "cmv-existing"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -1857,7 +1855,7 @@ HOOK
 @test "hug cmv: --wt target checked out in current worktree → error_blocked" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1873,14 +1871,14 @@ HOOK
   # No mutation: main untouched, no worktree created for main.
   assert_equal "$(git rev-parse main)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "hug cmv: --wt stale worktree dir → error suggesting wtdel/wtprune" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1896,7 +1894,7 @@ HOOK
   local wt
   wt=$(create_test_worktree "cmv-stale" "$repo")
   assert_worktree_exists "$wt"
-  rm -rf "$wt"   # stale: registered but missing dir
+  rm -rf "$wt" # stale: registered but missing dir
 
   run hug cmv 1 cmv-stale --wt --force
   [ "$status" -eq 3 ]
@@ -1908,7 +1906,7 @@ HOOK
   # No mutation: main untouched, cmv-stale unchanged.
   assert_equal "$(git rev-parse main)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -1916,7 +1914,7 @@ HOOK
 @test "hug cmv: --wt locked worktree → error suggesting unlock" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1942,7 +1940,7 @@ HOOK
   # No mutation: main untouched.
   assert_equal "$(git rev-parse main)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -1950,7 +1948,7 @@ HOOK
 @test "hug cmv: --wt existing branch with worktree — reuse, no new worktree" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -1999,7 +1997,7 @@ HOOK
   run git rev-parse cmv-existing2
   refute_output "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -2013,7 +2011,7 @@ HOOK
   # fire BEFORE create_worktree_for_branch / git reset.
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -2023,8 +2021,8 @@ HOOK
   # name: create_test_repo_with_branches pre-creates 'feature/branch' which
   # blocks 'feature' (refs/heads/feature/branch shadows refs/heads/feature).
   run hug cmv 1 cmv-y-refuse --new --wt -y
-  [ "$status" -eq 3 ]      # HUG_EX_BLOCKED — danger-tier ops refuse -y
-  [ "$status" -ne 0 ]      # backstop: a sourcing-order regression fails noisily, not silently
+  [ "$status" -eq 3 ] # HUG_EX_BLOCKED — danger-tier ops refuse -y
+  [ "$status" -ne 0 ] # backstop: a sourcing-order regression fails noisily, not silently
   assert_output --partial "Dangerous operation requires --force (not -y)"
 
   # No side effects — confirm-first means the refusal fired before any
@@ -2035,7 +2033,7 @@ HOOK
   refute_output --partial "cmv-y-refuse"
   assert_equal "$(git rev-parse main)" "$original_head"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -2052,7 +2050,7 @@ HOOK
   # no new worktree created → main gains the moved commit.
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
 
@@ -2086,7 +2084,7 @@ HOOK
   # worktree). With --wt, the main-inclusive resolver
   # (get_worktree_path_by_branch → get_all_worktrees_including_main) must
   # return the main repo's path, so the create-worktree branch is skipped.
-  pushd "$feature_wt" >/dev/null
+  pushd "$feature_wt" > /dev/null
   run hug cmv 1 main --wt --force
   assert_success
 
@@ -2095,7 +2093,7 @@ HOOK
   run git branch --show-current
   assert_output "cmv-mainreuse"
 
-  popd >/dev/null
+  popd > /dev/null
 
   # No NEW worktree created — main was REUSED, not given a linked worktree.
   local after_count
@@ -2106,7 +2104,7 @@ HOOK
   run git -C "$repo" log -1 --format=%s main
   assert_output "Feature work"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -2131,7 +2129,7 @@ HOOK
 @test "hug cmv: --wt detached leftover at auto path → new wt lands at -1" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q main
   local original_head
@@ -2147,7 +2145,7 @@ HOOK
 
   # Simulate a stale detached worktree at the canonical auto path. The fresh
   # worktree for `branch_name` would otherwise try to land here.
-  git worktree add --detach "$base_path" HEAD~2 >/dev/null 2>&1
+  git worktree add --detach "$base_path" HEAD~2 > /dev/null 2>&1
   [[ -d "$base_path" ]] || fail "Fixture setup: detached leftover not created at $base_path"
 
   run hug cmv 1 "$branch_name" --new --wt --force
@@ -2160,16 +2158,16 @@ HOOK
     /^worktree / { p = $2 }
     /^branch /  { if ($2 == "refs/heads/" b) print p }
   ')
-  [[ "$resolved" == "${base_path}-1" ]] \
-    || fail "Expected fresh worktree at suffixed path ${base_path}-1, got '$resolved'"
+  [[ "$resolved" == "${base_path}-1" ]] ||
+    fail "Expected fresh worktree at suffixed path ${base_path}-1, got '$resolved'"
 
   # The stale detached leftover MUST be untouched (still exists at the
   # canonical path). cleanup_test_worktrees handles its removal at teardown;
   # we only assert it survived the cmv run.
-  [[ -d "$base_path" ]] \
-    || fail "Stale detached leftover was removed/overwritten at $base_path"
+  [[ -d "$base_path" ]] ||
+    fail "Stale detached leftover was removed/overwritten at $base_path"
 
-  popd >/dev/null
+  popd > /dev/null
   cleanup_test_worktrees "$repo"
   rm -rf "$repo"
 }
@@ -2188,9 +2186,9 @@ HOOK
   head_before=$(git rev-parse HEAD)
   GIT_COMMITTER_DATE='2030-01-01T00:00:00Z' run hug cmod --no-edit -f
   assert_success
-  assert_output --partial "(--force: no content change"   # honest info line
+  assert_output --partial "(--force: no content change" # honest info line
   [ "$(git rev-parse HEAD)" != "$head_before" ]
-  [ "$(git show -s --format=%T)" = "$(git rev-parse HEAD^{tree})" ]  # tree unchanged
+  [ "$(git show -s --format=%T)" = "$(git rev-parse HEAD^{tree})" ] # tree unchanged
 }
 
 @test "hug cmod: HUG_FORCE=true env bypass parity" {
@@ -2206,7 +2204,7 @@ HOOK
   git restore --staged .
   run hug cmod -m "new msg"
   assert_success
-  assert_output --partial "message change only"   # honest info line
+  assert_output --partial "message change only" # honest info line
   [ "$(git log -1 --format=%s)" = "new msg" ]
 }
 
@@ -2252,7 +2250,7 @@ HOOK
 
 @test "hug cmod: pathspec matching HEAD refuses (exit 3)" {
   git restore --staged .
-  git restore .   # README.md must match HEAD: --only folds worktree content, so a modified worktree would legitimately proceed
+  git restore . # README.md must match HEAD: --only folds worktree content, so a modified worktree would legitimately proceed
   run hug cmod --no-edit -- README.md
   [ "$status" -eq 3 ]
 }
@@ -2336,7 +2334,7 @@ HOOK
   git restore .
   local fake_editor
   fake_editor=$(mktemp)
-  cat > "$fake_editor" <<'EDITORSCRIPT'
+  cat > "$fake_editor" << 'EDITORSCRIPT'
 #!/bin/bash
 echo "Bare cmod editor message" > "$1"
 EDITORSCRIPT
@@ -2406,7 +2404,7 @@ EDITORSCRIPT
   head_before=$(git rev-parse HEAD)
   GIT_EDITOR=true run hug cmod
   [ "$status" -eq 3 ]
-  [ "$(git rev-parse HEAD)" = "$head_before" ]   # nothing rewritten
+  [ "$(git rev-parse HEAD)" = "$head_before" ] # nothing rewritten
 }
 
 @test "hug cmoda: -m message-only amend prints the honest info line" {
@@ -2427,7 +2425,7 @@ EDITORSCRIPT
   git restore --staged .
   git restore .
   echo "more" >> README.md
-  git add README.md          # staged-only: worktree clean again
+  git add README.md # staged-only: worktree clean again
   run hug cmoda --no-edit
   assert_success
 }

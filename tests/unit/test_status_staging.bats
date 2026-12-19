@@ -78,7 +78,7 @@ create_slc_conflict_fixture() {
   echo "initial" > file.txt
   git add file.txt
   git commit -q -m "Initial commit"
-  
+
   # Run hug s in this single-commit repo
   run hug s
   assert_success
@@ -88,7 +88,7 @@ create_slc_conflict_fixture() {
   [[ "$output" =~ (master|main) ]]
   # Should show clean status indicator
   assert_output --partial "⚪"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$single_commit_repo"
@@ -105,11 +105,11 @@ create_slc_conflict_fixture() {
   echo "initial" > file.txt
   git add file.txt
   git commit -q -m "Initial commit"
-  
+
   # Make changes and stage them
   echo "modified" >> file.txt
   git add file.txt
-  
+
   # Run hug s
   run hug s
   assert_success
@@ -117,7 +117,7 @@ create_slc_conflict_fixture() {
   assert_output --partial "Staged: 1 files"
   # Should show green ball emoji for staged-only changes
   assert_output --partial "🟢"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$single_commit_repo"
@@ -134,10 +134,10 @@ create_slc_conflict_fixture() {
   echo "initial" > file.txt
   git add file.txt
   git commit -q -m "Initial commit"
-  
+
   # Make unstaged changes
   echo "modified" >> file.txt
-  
+
   # Run hug s
   run hug s
   assert_success
@@ -145,7 +145,7 @@ create_slc_conflict_fixture() {
   assert_output --partial "Unstaged: 1 files"
   # Should show red ball emoji for unstaged changes
   assert_output --partial "🔴"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$single_commit_repo"
@@ -159,7 +159,7 @@ create_slc_conflict_fixture() {
   git init -q
   git config user.name "Test User"
   git config user.email "test@example.com"
-  
+
   # Run hug s in 0-commit repo
   run hug s
   assert_success
@@ -169,7 +169,7 @@ create_slc_conflict_fixture() {
   [[ "$output" =~ (master|main) ]]
   # Should show clean status indicator
   assert_output --partial "⚪"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$zero_commit_repo"
@@ -184,7 +184,7 @@ create_slc_conflict_fixture() {
   git config user.name "Test User"
   git config user.email "test@example.com"
   echo "untracked" > file.txt
-  
+
   # Run hug s
   run hug s
   assert_success
@@ -192,7 +192,7 @@ create_slc_conflict_fixture() {
   assert_output --partial "K:1"
   # Should show magenta ball emoji for untracked files
   assert_output --partial "🟣"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$zero_commit_repo"
@@ -208,7 +208,7 @@ create_slc_conflict_fixture() {
   git config user.email "test@example.com"
   echo "new file" > file.txt
   git add file.txt
-  
+
   # Run hug s
   run hug s
   assert_success
@@ -216,7 +216,7 @@ create_slc_conflict_fixture() {
   assert_output --partial "Staged: 1 files"
   # Should show green ball emoji for staged-only changes
   assert_output --partial "🟢"
-  
+
   # Cleanup
   cd "$TEST_REPO"
   rm -rf "$zero_commit_repo"
@@ -273,7 +273,7 @@ create_slc_conflict_fixture() {
   local clean_repo
   clean_repo=$(create_test_repo)
   cd "$clean_repo"
-  
+
   run hug sl
   assert_success
   # Should show HEAD in summary
@@ -289,7 +289,7 @@ create_slc_conflict_fixture() {
   test_repo=$(create_test_repo)
   cd "$test_repo"
   echo "new" > untracked.txt
-  
+
   run hug sla
   assert_success
   # Should show untracked file
@@ -361,7 +361,7 @@ create_slc_conflict_fixture() {
 
   # Should show BOTH diff and stats
   assert_output --partial "Unstaged diff"
-  assert_output --partial "@@"  # Diff markers
+  assert_output --partial "@@" # Diff markers
   assert_output --partial "Unstaged file stats"
 }
 
@@ -420,10 +420,10 @@ create_slc_conflict_fixture() {
 @test "hug a: stages tracked modified files" {
   # Modify a tracked file
   echo "More content" >> README.md
-  
+
   run hug a
   assert_success
-  
+
   # Check that README.md is now staged
   run git diff --cached --name-only
   assert_output --partial "README.md"
@@ -432,7 +432,7 @@ create_slc_conflict_fixture() {
 @test "hug aa: stages all changes including untracked" {
   run hug aa
   assert_success
-  
+
   # Check that untracked.txt is now staged
   run git diff --cached --name-only
   assert_output --partial "untracked.txt"
@@ -442,10 +442,10 @@ create_slc_conflict_fixture() {
 @test "hug us: unstages specific file" {
   # First ensure staged.txt is staged
   git add staged.txt
-  
+
   run hug us staged.txt
   assert_success
-  
+
   # Check that staged.txt is no longer staged
   run git diff --cached --name-only
   refute_output --partial "staged.txt"
@@ -454,10 +454,10 @@ create_slc_conflict_fixture() {
 @test "hug usa: unstages all files" {
   # Stage multiple files
   git add -A
-  
+
   run hug usa
   assert_success
-  
+
   # Check that nothing is staged
   run git diff --cached --name-only
   assert_output ""
@@ -468,7 +468,7 @@ create_slc_conflict_fixture() {
   local clean_repo
   clean_repo=$(create_test_repo)
   cd "$clean_repo"
-  
+
   run hug s
   assert_success
   # Clean status shows HEAD or a clean indicator (no Staged/Unstaged mentions)
@@ -493,10 +493,10 @@ create_slc_conflict_fixture() {
   echo "Change 1" >> README.md
   echo "Change 2" > newfile.txt
   git add newfile.txt
-  
+
   run hug a README.md
   assert_success
-  
+
   # Only README.md should be in the last stage operation
   run git diff --cached --name-only
   assert_output --partial "README.md"
@@ -513,12 +513,12 @@ create_slc_conflict_fixture() {
 @test "hug us: unstages single file when specified" {
   # Stage a file first
   git add staged.txt
-  
+
   run hug us staged.txt
   assert_success
   assert_output --partial "✅ Success: Unstaged 1 file:"
   assert_output --partial "staged.txt"
-  
+
   # Verify file is no longer staged
   run git diff --cached --name-only
   refute_output --partial "staged.txt"
@@ -529,11 +529,11 @@ create_slc_conflict_fixture() {
   echo "content" > file1.txt
   echo "content" > file2.txt
   git add file1.txt file2.txt
-  
+
   run hug us file1.txt file2.txt
   assert_success
   assert_output --partial "Unstaged 2 files:"
-  
+
   # Verify files are no longer staged
   run git diff --cached --name-only
   refute_output --partial "file1.txt"
@@ -542,8 +542,8 @@ create_slc_conflict_fixture() {
 
 @test "hug us: shows informative message when no staged files" {
   # Make sure nothing is staged
-  git reset HEAD --quiet 2>/dev/null || true
-  
+  git reset HEAD --quiet 2> /dev/null || true
+
   run hug us
   assert_success
   assert_output --partial "No staged files to unstage"
@@ -551,8 +551,8 @@ create_slc_conflict_fixture() {
 
 @test "hug us: shows error when file is not staged" {
   # Make sure file is not staged
-  git reset HEAD README.md --quiet 2>/dev/null || true
-  
+  git reset HEAD README.md --quiet 2> /dev/null || true
+
   run hug us README.md
   assert_failure
   assert_output --partial "is not staged"
@@ -561,12 +561,12 @@ create_slc_conflict_fixture() {
 @test "hug us: dry-run shows preview without unstaging" {
   # Stage a file
   git add staged.txt
-  
+
   run hug us staged.txt --dry-run
   assert_success
   assert_output --partial "Dry run: Would unstage 1 file"
   assert_output --partial "staged.txt"
-  
+
   # Verify file is still staged
   run git diff --cached --name-only
   assert_output --partial "staged.txt"
@@ -604,12 +604,12 @@ create_slc_conflict_fixture() {
   echo "secret2" > secret2.txt
   git add secret1.txt secret2.txt
   git commit -q -m "Add secrets"
-  
+
   # Untrack them with --force to skip confirmation
   run hug untrack secret1.txt secret2.txt --force
   assert_success
   assert_output --partial "Untracked 2 files (kept locally):"
-  
+
   # Verify files are untracked but still exist locally
   run git ls-files
   refute_output --partial "secret1.txt"
@@ -621,7 +621,7 @@ create_slc_conflict_fixture() {
 @test "hug untrack: shows error when file is not tracked" {
   # Create an untracked file
   echo "content" > untracked_file.txt
-  
+
   run hug untrack untracked_file.txt
   assert_failure
   assert_output --partial "is not tracked by git"
@@ -632,12 +632,12 @@ create_slc_conflict_fixture() {
   echo "test" > test.txt
   git add test.txt
   git commit -q -m "Add test.txt"
-  
+
   run hug untrack test.txt --dry-run
   assert_success
   assert_output --partial "Dry run: Would untrack 1 file"
   assert_output --partial "test.txt"
-  
+
   # Verify file is still tracked
   run git ls-files
   assert_output --partial "test.txt"
@@ -648,12 +648,12 @@ create_slc_conflict_fixture() {
   echo "test" > confirm_test.txt
   git add confirm_test.txt
   git commit -q -m "Add confirm_test.txt"
-  
+
   # Run without --force and provide 'n' to decline
   run bash -c "echo 'n' | hug untrack confirm_test.txt"
   assert_failure
   assert_output --partial "Cancelled"
-  
+
   # Verify file is still tracked
   run git ls-files
   assert_output --partial "confirm_test.txt"
@@ -668,11 +668,11 @@ create_slc_conflict_fixture() {
   if ! gum_available; then
     skip "gum not available"
   fi
-  
+
   # Run with --browse-root and no paths - should trigger interactive mode
   # Use timeout since we can't interact with gum in tests
   run timeout 1 bash -c "hug sw --browse-root < /dev/null" || true
-  
+
   # Should have attempted to use interactive selection
   # The key is that it doesn't show the full diff output (non-interactive mode)
   refute_output --partial "Working dir changes:"
@@ -682,9 +682,9 @@ create_slc_conflict_fixture() {
   if ! gum_available; then
     skip "gum not available"
   fi
-  
+
   run timeout 1 bash -c "hug ss --browse-root < /dev/null" || true
-  
+
   # Should have attempted interactive selection, not showing full diff
   refute_output --partial "Staged changes:"
 }
@@ -693,9 +693,9 @@ create_slc_conflict_fixture() {
   if ! gum_available; then
     skip "gum not available"
   fi
-  
+
   run timeout 1 bash -c "hug su --browse-root < /dev/null" || true
-  
+
   # Should have attempted interactive selection
   refute_output --partial "Unstaged changes:"
 }
@@ -704,9 +704,9 @@ create_slc_conflict_fixture() {
   if ! gum_available; then
     skip "gum not available"
   fi
-  
+
   run timeout 1 bash -c "hug a --browse-root < /dev/null" || true
-  
+
   # Should have attempted interactive selection
   # Won't stage anything but shouldn't error about missing args
   # Acceptable exit codes: 124 (timeout), or other non-zero (interactive cancel)
@@ -733,7 +733,7 @@ create_slc_conflict_fixture() {
   run hug sls
   assert_success
   assert_output --partial "staged.txt"
-  refute_output --partial "README.md"  # unstaged
+  refute_output --partial "README.md" # unstaged
   refute_output --partial "untracked.txt"
 }
 
@@ -749,7 +749,7 @@ create_slc_conflict_fixture() {
 @test "hug slu: shows only unstaged files" {
   run hug slu
   assert_success
-  assert_output --partial "README.md"  # unstaged in test fixture
+  assert_output --partial "README.md" # unstaged in test fixture
   refute_output --partial "staged.txt"
   refute_output --partial "untracked.txt"
 }
@@ -896,9 +896,9 @@ create_slc_conflict_fixture() {
   assert_success
   assert_output --partial "debug.log"
   assert_output --partial "tempfile.tmp"
-  refute_output --partial "README.md"  # tracked
-  refute_output --partial "untracked.txt"  # untracked
-  refute_output --partial "staged.txt"  # staged
+  refute_output --partial "README.md"     # tracked
+  refute_output --partial "untracked.txt" # untracked
+  refute_output --partial "staged.txt"    # staged
 }
 
 @test "hug sli: shows message when no ignored files" {
@@ -1024,7 +1024,7 @@ create_slc_conflict_fixture() {
   echo "initial js2" > utils.js
   echo "initial py" > script.py
   git add main.js utils.js script.py
-  git commit -m "Initial commit" 2>/dev/null
+  git commit -m "Initial commit" 2> /dev/null
 
   # Now modify them to make them unstaged
   echo "unstaged js1" > main.js
@@ -1103,7 +1103,7 @@ create_slc_conflict_fixture() {
 @test "hug sli: suppresses summary with --quiet flag" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   run hug sli --quiet
@@ -1115,7 +1115,7 @@ create_slc_conflict_fixture() {
 @test "hug sli: suppresses summary with HUG_QUIET environment" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   export HUG_QUIET=T
@@ -1274,7 +1274,7 @@ create_slc_conflict_fixture() {
   run hug sli "*.log"
   assert_success
   assert_output --partial "debug.log"
-  refute_output --partial "tempfile.tmp"  # doesn't match *.log pattern
+  refute_output --partial "tempfile.tmp" # doesn't match *.log pattern
   refute_output --partial "regular.txt"
 }
 
@@ -1317,7 +1317,7 @@ create_slc_conflict_fixture() {
   echo "initial" > src/main.cpp
   echo "initial" > lib/helper.rb
   git add src/ lib/
-  git commit -m "Initial commit" 2>/dev/null
+  git commit -m "Initial commit" 2> /dev/null
 
   # Now modify them to make them unstaged
   echo "unstaged" > src/main.cpp
@@ -1492,7 +1492,7 @@ create_slc_conflict_fixture() {
 @test "hug sli -q: suppresses status column in quiet mode" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   run hug sli -q
@@ -1506,7 +1506,7 @@ create_slc_conflict_fixture() {
 @test "hug sli --quiet: suppresses status column in quiet mode" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   run hug sli --quiet
@@ -1520,7 +1520,7 @@ create_slc_conflict_fixture() {
 @test "hug sli with HUG_QUIET: suppresses status column" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   export HUG_QUIET=T
@@ -1536,7 +1536,7 @@ create_slc_conflict_fixture() {
 @test "hug sli: shows status column without quiet mode" {
   echo "*.log" > .gitignore
   git add .gitignore
-  git commit -m "Add gitignore" >/dev/null 2>&1
+  git commit -m "Add gitignore" > /dev/null 2>&1
   echo "log" > debug.log
 
   run hug sli
@@ -1672,7 +1672,7 @@ create_slc_conflict_fixture() {
   echo "mgmt" > management/a.txt
   echo "wolf" > .wolf/b.txt
   git add management/ .wolf/
-  hug c -m "add dirs" --quiet 2>/dev/null || true
+  hug c -m "add dirs" --quiet 2> /dev/null || true
   echo "mod1" >> management/a.txt
   echo "mod2" >> .wolf/b.txt
 
@@ -1748,7 +1748,7 @@ create_slc_conflict_fixture() {
   # (and lands STAGED — the real staged file slc must exclude); staged.txt stays
   # an unrelated unstaged change (no overlap).
   run hug mkeep side -m "merge side"
-  assert_failure  # merge conflict expected
+  assert_failure # merge conflict expected
 
   run hug slc
   assert_success
@@ -2051,7 +2051,7 @@ create_slc_conflict_fixture() {
   # -c and --json are incompatible (like hug wtl's --json --path-only error)
   run hug slc -c --json
   assert_failure
-  [[ "$status" -eq 2 ]]   # usage-error exit family (F-001), not a generic 1
+  [[ "$status" -eq 2 ]] # usage-error exit family (F-001), not a generic 1
   assert_output --partial "mutually exclusive"
 }
 
@@ -2087,7 +2087,7 @@ create_slc_conflict_fixture() {
   cd "$repo"
   printf 'base\n' > 'héllo.txt'
   hug a -- 'héllo.txt'
-  hug c -m base >/dev/null
+  hug c -m base > /dev/null
   printf 'mod\n' >> 'héllo.txt'
   hug a -- 'héllo.txt'
   printf 'héllo.txt\n' > "$BATS_TEST_TMPDIR/uni-list.txt"
@@ -2220,23 +2220,28 @@ create_slc_conflict_fixture() {
 }
 
 @test "hug slk -q: suppresses the status column (--suppress-status)" {
-  local repo; repo=$(create_test_repo); cd "$repo"
-  echo x > stray.txt   # untracked: visible to slk
+  local repo
+  repo=$(create_test_repo)
+  cd "$repo"
+  echo x > stray.txt # untracked: visible to slk
   run hug slk -q
   assert_success
   assert_output --partial "stray.txt"
   # The untracked column is spelled 'untrcK' (hug-select-files
   # _format_untracked_status) — '??' never appears in slk output, so
   # refuting it would be unfalsifiable (PR #318 review, testing specialist).
-  refute_output --partial "untrcK"   # status column suppressed
+  refute_output --partial "untrcK" # status column suppressed
 }
 
 @test "hug slu -q: PRESERVES status prefixes" {
-  local repo; repo=$(create_test_repo); cd "$repo"
-  echo mod > tracked.txt; git add tracked.txt >/dev/null 2>&1 || hug a -- tracked.txt >/dev/null
-  hug c -m base >/dev/null 2>&1 || true
+  local repo
+  repo=$(create_test_repo)
+  cd "$repo"
+  echo mod > tracked.txt
+  git add tracked.txt > /dev/null 2>&1 || hug a -- tracked.txt > /dev/null
+  hug c -m base > /dev/null 2>&1 || true
   echo changed >> tracked.txt
   run hug slu -q
   assert_success
-  assert_output --partial "U:Mod"     # unstaged prefixes stay under -q
+  assert_output --partial "U:Mod" # unstaged prefixes stay under -q
 }

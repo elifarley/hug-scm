@@ -33,7 +33,7 @@ teardown() {
   local repo
   repo=$(create_test_repo)
   cd "$repo"
-  
+
   run hug lol
   assert_failure
   assert_output --partial "No upstream branch configured for the current branch."
@@ -44,11 +44,11 @@ teardown() {
   echo "Local change" > local.txt
   git add local.txt
   git commit -q -m "Local commit 1"
-  
+
   echo "More local" >> local.txt
   git add local.txt
   git commit -q -m "Local commit 2"
-  
+
   run hug lol
   assert_success
   assert_output --partial "📊 2 commits since"
@@ -101,7 +101,7 @@ teardown() {
   echo "Feature change" > feature.txt
   git add feature.txt
   git commit -q -m "Feature commit"
-  
+
   run hug lol origin/main
   assert_success
   assert_output --partial "Using custom target: origin/main"
@@ -128,12 +128,12 @@ teardown() {
   git init --bare -q "$remote_repo"
   git remote add origin "$remote_repo"
   git push -q origin main
-  
+
   # Add local commit
   echo "Local only" > local.txt
   git add local.txt
   git commit -q -m "Local commit"
-  
+
   run hug lol origin/main
   assert_success
   assert_output --partial "Using custom target: origin/main"
@@ -152,7 +152,7 @@ teardown() {
   echo "Quiet change" > quiet.txt
   git add quiet.txt
   git commit -q -m "Quiet commit"
-  
+
   run hug lol --quiet
   assert_success
   assert_output --partial "📊 1 commits since"
@@ -167,7 +167,7 @@ teardown() {
   echo "Custom quiet" > custom.txt
   git add custom.txt
   git commit -q -m "Custom commit"
-  
+
   run hug lol --quiet origin/main
   assert_success
   assert_output --partial "Using custom target"
@@ -197,7 +197,7 @@ teardown() {
   echo "Cherry commit" > cherry.txt
   git add cherry.txt
   git commit -q -m "Cherry commit"
-  
+
   run hug lol
   assert_success
   # Cherry shows + for local uniques
@@ -209,10 +209,10 @@ teardown() {
   echo "Outgoing" > outgoing.txt
   git add outgoing.txt
   git commit -q -m "Outgoing commit"
-  
+
   # Create unstaged change
   echo "Unstaged" > unstaged.txt
-  
+
   run hug lol
   assert_success
   # Check that status summary line is included (shows untracked count)

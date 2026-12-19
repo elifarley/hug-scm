@@ -7,10 +7,10 @@ load '../../git-config/lib/hug-git-worktree'
 
 setup() {
   require_worktree_support
-  
+
   # Create a test repository with branches
   TEST_REPO=$(create_test_repo_with_branches)
-  
+
   # Use pushd for automatic directory management
   pushd "$TEST_REPO" > /dev/null
 }
@@ -18,7 +18,7 @@ setup() {
 teardown() {
   # CRITICAL: Exit directory BEFORE cleanup to prevent getcwd errors
   popd > /dev/null 2>&1 || cd /tmp
-  
+
   # Cleanup worktrees first, then repo
   cleanup_test_worktrees "$TEST_REPO"
   cleanup_test_repo
@@ -30,10 +30,10 @@ teardown() {
   # get_worktrees returns 1 when no additional worktrees exist (only main repo)
   # This is expected behavior - function returns failure with empty arrays
   run get_worktrees worktree_paths branches commits status_dirty locked_status
-  
+
   # Should return failure (exit 1) when no additional worktrees
   assert_failure
-  
+
   # Arrays should still be empty
   assert_equal "${#worktree_paths[@]}" 0
   assert_equal "${#branches[@]}" 0
@@ -51,7 +51,7 @@ teardown() {
 
   get_worktrees worktree_paths branches commits status_dirty locked_status
 
-  assert_equal "${#worktree_paths[@]}" 1  # Feature worktree only (main repo excluded)
+  assert_equal "${#worktree_paths[@]}" 1 # Feature worktree only (main repo excluded)
   assert_equal "${#branches[@]}" 1
   assert_equal "${#commits[@]}" 1
   assert_equal "${#status_dirty[@]}" 1
@@ -99,7 +99,10 @@ teardown() {
 
   gitdir=$(worktree_gitdir "$feature_wt")
   # Linked worktrees share the main repo's .git as their common dir.
-  [[ "$gitdir" = "$TEST_REPO/.git" ]] || { echo "got: $gitdir" >&2; false; }
+  [[ "$gitdir" = "$TEST_REPO/.git" ]] || {
+    echo "got: $gitdir" >&2
+    false
+  }
 }
 
 @test "hug-git-worktree: worktree_gitdir absolutizes relative .git for main worktree" {
@@ -108,8 +111,14 @@ teardown() {
   # the helper must absolutize it so callers can pass it to --git-dir
   # safely regardless of CWD.
   gitdir=$(worktree_gitdir "$TEST_REPO")
-  [[ "$gitdir" = /* ]] || { echo "expected absolute gitdir, got: $gitdir" >&2; false; }
-  [[ "$gitdir" = "$TEST_REPO/.git" ]] || { echo "expected $TEST_REPO/.git, got: $gitdir" >&2; false; }
+  [[ "$gitdir" = /* ]] || {
+    echo "expected absolute gitdir, got: $gitdir" >&2
+    false
+  }
+  [[ "$gitdir" = "$TEST_REPO/.git" ]] || {
+    echo "expected $TEST_REPO/.git, got: $gitdir" >&2
+    false
+  }
 }
 
 @test "hug-git-worktree: worktree_gitdir returns failure for non-existent path" {
@@ -124,7 +133,10 @@ teardown() {
 
 @test "hug-git-worktree: worktree_exists finds submodule worktree when CWD is meta-repo" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed (likely modern git restricting local submodules)"
 
   cd "$meta_repo"
@@ -135,7 +147,10 @@ teardown() {
 
 @test "hug-git-worktree: worktree_exists finds submodule worktree when CWD is submodule checkout" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   cd "$meta_repo/sub"
@@ -146,7 +161,10 @@ teardown() {
 
 @test "hug-git-worktree: worktree_exists finds submodule worktree when CWD is the worktree itself" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   cd "$wt_path"
@@ -183,7 +201,7 @@ teardown() {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
 
-  validate_worktree_path "$feature_wt"  # Should not fail
+  validate_worktree_path "$feature_wt" # Should not fail
 }
 
 @test "hug-git-worktree: validate_worktree_path rejects empty path" {
@@ -225,7 +243,7 @@ teardown() {
 }
 
 @test "hug-git-worktree: branch_available_for_worktree accepts available branch" {
-  branch_available_for_worktree "main"  # main should be available
+  branch_available_for_worktree "main" # main should be available
 }
 
 @test "hug-git-worktree: branch_available_for_worktree rejects checked out branch" {
@@ -416,11 +434,11 @@ teardown() {
 @test "hug-git-worktree: get_worktree_dirty_details returns clean for clean worktree" {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
-  
+
   local is_dirty=""
   local details=""
   get_worktree_dirty_details "$feature_wt" is_dirty details
-  
+
   [[ "$is_dirty" == "false" ]] || fail "Expected is_dirty=false, got '$is_dirty'"
   [[ "$details" == "" ]] || fail "Expected empty details, got '$details'"
 }
@@ -428,16 +446,16 @@ teardown() {
 @test "hug-git-worktree: get_worktree_dirty_details detects unstaged changes" {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
-  
+
   # Modify existing file (unstaged)
   echo "dirty changes" >> "$feature_wt/README.md"
   git -C "$feature_wt" add "README.md"
-  git -C "$feature_wt" reset HEAD "README.md" >/dev/null 2>&1
-  
+  git -C "$feature_wt" reset HEAD "README.md" > /dev/null 2>&1
+
   local is_dirty=""
   local details=""
   get_worktree_dirty_details "$feature_wt" is_dirty details
-  
+
   [[ "$is_dirty" == "true" ]] || fail "Expected is_dirty=true, got '$is_dirty'"
   [[ "$details" == *"unstaged changes"* ]] || fail "Expected 'unstaged changes' in details, got '$details'"
 }
@@ -445,15 +463,15 @@ teardown() {
 @test "hug-git-worktree: get_worktree_dirty_details detects staged changes" {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
-  
+
   # Stage a new file
   echo "new file" > "$feature_wt/staged.txt"
   git -C "$feature_wt" add "staged.txt"
-  
+
   local is_dirty=""
   local details=""
   get_worktree_dirty_details "$feature_wt" is_dirty details
-  
+
   [[ "$is_dirty" == "true" ]] || fail "Expected is_dirty=true, got '$is_dirty'"
   [[ "$details" == *"staged changes"* ]] || fail "Expected 'staged changes' in details, got '$details'"
 }
@@ -461,14 +479,14 @@ teardown() {
 @test "hug-git-worktree: get_worktree_dirty_details detects untracked files" {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
-  
+
   # Create untracked file
   echo "untracked" > "$feature_wt/untracked.txt"
-  
+
   local is_dirty=""
   local details=""
   get_worktree_dirty_details "$feature_wt" is_dirty details
-  
+
   [[ "$is_dirty" == "true" ]] || fail "Expected is_dirty=true, got '$is_dirty'"
   [[ "$details" == *"untracked files"* ]] || fail "Expected 'untracked files' in details, got '$details'"
 }
@@ -476,18 +494,18 @@ teardown() {
 @test "hug-git-worktree: get_worktree_dirty_details combines multiple change types" {
   local feature_wt
   feature_wt=$(create_test_worktree "feature-1" "$TEST_REPO")
-  
+
   # Create untracked file
   echo "untracked" > "$feature_wt/untracked.txt"
-  
+
   # Modify and stage a file
   echo "modified" >> "$feature_wt/README.md"
   git -C "$feature_wt" add "README.md"
-  
+
   local is_dirty=""
   local details=""
   get_worktree_dirty_details "$feature_wt" is_dirty details
-  
+
   [[ "$is_dirty" == "true" ]] || fail "Expected is_dirty=true, got '$is_dirty'"
   # Should contain at least two types (comma-separated)
   local comma_count
@@ -513,7 +531,10 @@ teardown() {
 
 @test "resolve_main_worktree_path: returns submodule WT path from submodule CWD" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   cd "$meta_repo/sub"
   run resolve_main_worktree_path
   assert_success
@@ -537,7 +558,7 @@ teardown() {
   run resolve_main_worktree_path
   assert_success
   [[ "$(realpath "$output")" == "$(realpath "$TEST_REPO")" ]]
-  hug wtdel feat-1 -f -B 2>/dev/null || true
+  hug wtdel feat-1 -f -B 2> /dev/null || true
 }
 
 @test "get_superproject_path: returns empty for plain clone" {
@@ -550,7 +571,10 @@ teardown() {
 
 @test "get_superproject_path: returns meta path from submodule CWD" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   cd "$meta_repo/sub"
   run get_superproject_path
   assert_success
@@ -560,7 +584,10 @@ teardown() {
 
 @test "is_worktree_not_main: returns false when CWD is submodule's own WT (post-fix behavior)" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   cd "$meta_repo/sub"
   # In the submodule's main WT, we are NOT in a "linked" worktree.
   # shellcheck disable=SC2314
@@ -570,8 +597,11 @@ teardown() {
 
 @test "is_worktree_not_main: linked submodule worktree is correctly identified as non-main (regression guard)" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
-  cd "$wt_path"   # This IS a linked worktree of the submodule
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
+  cd "$wt_path" # This IS a linked worktree of the submodule
   is_worktree_not_main
   cleanup_test_submodule_worktree "$meta_repo" "$wt_path"
 }
@@ -654,10 +684,10 @@ teardown() {
     pad_path="${TEST_REPO}.WT.pad-${i}"
     (
       cd "$TEST_REPO"
-      git checkout -q -b "pad-${i}" 2>/dev/null || true
-      git worktree add "$pad_path" "pad-${i}" --force >/dev/null 2>&1 || true
+      git checkout -q -b "pad-${i}" 2> /dev/null || true
+      git worktree add "$pad_path" "pad-${i}" --force > /dev/null 2>&1 || true
     )
-    rm -rf "$pad_path"  # orphan: registration stays, directory gone
+    rm -rf "$pad_path" # orphan: registration stays, directory gone
   done
 
   # Step 3 — call worktree_exists under set -o pipefail in a fresh subshell.
@@ -716,10 +746,10 @@ teardown() {
     pad_path="${TEST_REPO}.WT.pad-${i}"
     (
       cd "$TEST_REPO"
-      git checkout -q -b "pad-${i}" 2>/dev/null || true
-      git worktree add "$pad_path" "pad-${i}" --force >/dev/null 2>&1 || true
+      git checkout -q -b "pad-${i}" 2> /dev/null || true
+      git worktree add "$pad_path" "pad-${i}" --force > /dev/null 2>&1 || true
     )
-    rm -rf "$pad_path"  # orphan registration
+    rm -rf "$pad_path" # orphan registration
   done
 
   # Step 2 — create a real directory INSIDE the meta-repo that was never
@@ -750,7 +780,7 @@ teardown() {
   gitdir=$(worktree_gitdir "$wt")
   run main_worktree_of_gitdir "$gitdir"
   assert_success
-  assert_output "$(readlink -f "$TEST_REPO" 2>/dev/null || echo "$TEST_REPO")"
+  assert_output "$(readlink -f "$TEST_REPO" 2> /dev/null || echo "$TEST_REPO")"
 }
 
 @test "main_worktree_of_gitdir: fails on empty arg" {
@@ -797,37 +827,37 @@ teardown() {
 @test "create_worktree_for_branch: creates a new branch + worktree and prints resolved path + created_branch" {
   local repo
   repo=$(create_test_repo)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Capture stdout (the 3 tab-separated fields) and stderr separately.
   # Human chatter (info/success/tip) goes to stderr; stdout is data-only.
   # `--force` alone authorizes branch creation + skips prompts; no env var needed.
   local out rc path created dry
-  out=$(create_worktree_for_branch feature-x --base HEAD --force 2>/dev/null) && rc=$? || rc=$?
+  out=$(create_worktree_for_branch feature-x --base HEAD --force 2> /dev/null) && rc=$? || rc=$?
   [[ $rc -eq 0 ]] || fail "create_worktree_for_branch exited $rc; stdout=[$out]"
   IFS=$'\t' read -r path created dry <<< "$out"
   assert_equal "$created" "true"
   assert_equal "$dry" "false"
 
   # Branch exists and worktree is valid
-  git rev-parse --verify refs/heads/feature-x >/dev/null
+  git rev-parse --verify refs/heads/feature-x > /dev/null
   assert_worktree_exists "$path"
   assert_worktree_branch "$path" "feature-x"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "create_worktree_for_branch: reuses existing branch without --base" {
   local repo
   repo=$(create_test_repo_with_branches)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   git checkout -q -b existing-wt
   git checkout -q main
 
   local out rc path created dry
-  out=$(create_worktree_for_branch existing-wt --force 2>/dev/null) && rc=$? || rc=$?
+  out=$(create_worktree_for_branch existing-wt --force 2> /dev/null) && rc=$? || rc=$?
   [[ $rc -eq 0 ]] || fail "create_worktree_for_branch exited $rc; stdout=[$out]"
   IFS=$'\t' read -r path created dry <<< "$out"
   assert_equal "$created" "false"
@@ -835,19 +865,19 @@ teardown() {
   assert_worktree_exists "$path"
   assert_worktree_branch "$path" "existing-wt"
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }
 
 @test "create_worktree_for_branch: --dry-run prints plan, third field true, creates nothing" {
   local repo
   repo=$(create_test_repo)
-  pushd "$repo" >/dev/null
+  pushd "$repo" > /dev/null
 
   # Dry-run captures the plan on stderr and the 3 TSV fields on stdout.
   # No prompts, no branch creation, no worktree dir.
   local out rc path created dry
-  out=$(create_worktree_for_branch dryrun-x --base HEAD --dry-run 2>/dev/null) && rc=$? || rc=$?
+  out=$(create_worktree_for_branch dryrun-x --base HEAD --dry-run 2> /dev/null) && rc=$? || rc=$?
   [[ $rc -eq 0 ]] || fail "create_worktree_for_branch --dry-run exited $rc; stdout=[$out]"
   IFS=$'\t' read -r path created dry <<< "$out"
   assert_equal "$created" "true"
@@ -858,6 +888,6 @@ teardown() {
   assert_failure
   [[ ! -d "$path" ]]
 
-  popd >/dev/null
+  popd > /dev/null
   rm -rf "$repo"
 }

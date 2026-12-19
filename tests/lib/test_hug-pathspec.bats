@@ -11,18 +11,20 @@ setup() {
 
 @test "hug-pathspec: sources via hug-git-kit after registration" {
   . "$REPO_ROOT/git-config/lib/hug-git-kit"
-  declare -F root_to_cwd_relpath >/dev/null
+  declare -F root_to_cwd_relpath > /dev/null
 }
 
 # Helper: run root_to_cwd_relpath INSIDE a subdir of a scratch repo so
 # `git rev-parse --show-prefix` reflects the sub/ context.
 relpath_from_sub() {
-  local sub="$1"; shift
-  local repo; repo=$(mktemp -d)
+  local sub="$1"
+  shift
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
   mkdir -p "$repo/$sub"
   (cd "$repo/$sub" && {
-    . "$REPO_ROOT/git-config/lib/hug-common" >/dev/null 2>&1 || true
+    . "$REPO_ROOT/git-config/lib/hug-common" > /dev/null 2>&1 || true
     . "$REPO_ROOT/git-config/lib/hug-pathspec"
     root_to_cwd_relpath "$@"
   })
@@ -63,18 +65,25 @@ relpath_from_sub() {
   # re-probes `git rev-parse` per file — reintroducing the per-file
   # subprocess cost the hoist removes (PR #318 review). Presence must be
   # judged by $#: an explicitly supplied "" prefix is honored as-is.
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
   # Identity is REQUIRED: CI runners have no global git identity and the
   # commit below dies with exit 128 ("empty ident name") without it —
   # local machines mask this via their global config (PR #318 CI red).
-  git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
+  git -C "$repo" config user.email t@t
+  git -C "$repo" config user.name t
   echo x > "$repo/top.txt"
-  git -C "$repo" add -A; git -C "$repo" commit -qm base
-  COUNT_STUB_COUNTER="$(mktemp)"; export COUNT_STUB_COUNTER
-  COUNT_STUB_ALL="$(mktemp)"; export COUNT_STUB_ALL
-  : > "$COUNT_STUB_COUNTER"; : > "$COUNT_STUB_ALL"
-  local bindir; bindir=$(counting_git_stub)
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm base
+  COUNT_STUB_COUNTER="$(mktemp)"
+  export COUNT_STUB_COUNTER
+  COUNT_STUB_ALL="$(mktemp)"
+  export COUNT_STUB_ALL
+  : > "$COUNT_STUB_COUNTER"
+  : > "$COUNT_STUB_ALL"
+  local bindir
+  bindir=$(counting_git_stub)
   run env PATH="$bindir:$PATH" bash -c '
     run_main() {
       cd "$1" || exit 1
@@ -87,18 +96,22 @@ relpath_from_sub() {
     run_main "$1" "$2"
   ' _ "$repo" "$REPO_ROOT"
   assert_success
-  assert_line --index 0 "top.txt"   # supplied-empty call: identity spelling
-  assert_line --index 1 "top.txt"   # omitted-arg call: same result, via probe
+  assert_line --index 0 "top.txt" # supplied-empty call: identity spelling
+  assert_line --index 1 "top.txt" # omitted-arg call: same result, via probe
   [[ $(wc -l < "$COUNT_STUB_ALL") -eq 1 ]] || {
-    echo "expected 1 total git call (probe for the omitted case only), got $(wc -l < "$COUNT_STUB_ALL")"; return 1; }
+    echo "expected 1 total git call (probe for the omitted case only), got $(wc -l < "$COUNT_STUB_ALL")"
+    return 1
+  }
   rm -rf "$bindir" "$COUNT_STUB_COUNTER" "$COUNT_STUB_ALL" "$repo"
 }
 
 # Helper: fresh scratch repo with one committed file
 new_scratch_repo() {
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
+  git -C "$repo" config user.email t@t
+  git -C "$repo" config user.name t
   mkdir -p "$repo/docs"
   echo a > "$repo/docs/a.md"
   echo r > "$repo/root.txt"
@@ -107,12 +120,14 @@ new_scratch_repo() {
   printf '%s' "$repo"
 }
 
-call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
-  local dir="$1"; local outvar="$2"; shift 2
+call_build_scope_set() { # <repo-cd-dir> <out-var> <pathspecs...>
+  local dir="$1"
+  local outvar="$2"
+  shift 2
   (
     cd "$dir"
     unset _HUG_PATHSPEC_LOADED
-    . "$REPO_ROOT/git-config/lib/hug-common" >/dev/null 2>&1 || true
+    . "$REPO_ROOT/git-config/lib/hug-common" > /dev/null 2>&1 || true
     . "$REPO_ROOT/git-config/lib/hug-git-kit"
     build_scope_set "$outvar" "$@"
     # Nameref indirection (no eval): static parsers follow the reference,
@@ -123,7 +138,8 @@ call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
 }
 
 @test "build_scope_set: tracked files in scope" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_build_scope_set "$repo" out
   assert_success
   assert_line "docs/a.md"
@@ -132,28 +148,32 @@ call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
 }
 
 @test "build_scope_set: union includes STAGED DELETIONS (index entry gone)" {
-  local repo; repo=$(new_scratch_repo)
-  git -C "$repo" rm -q --cached docs/a.md   # staged deletion
+  local repo
+  repo=$(new_scratch_repo)
+  git -C "$repo" rm -q --cached docs/a.md # staged deletion
   run call_build_scope_set "$repo" out
   assert_success
-  assert_line "docs/a.md"             # present VIA the D-filter half
+  assert_line "docs/a.md" # present VIA the D-filter half
   rm -rf "$repo"
 }
 
 @test "build_scope_set: --no-renames splits a staged rename's D side" {
-  local repo; repo=$(new_scratch_repo)
-  git -C "$repo" mv docs/a.md docs/b.md      # staged rename
+  local repo
+  repo=$(new_scratch_repo)
+  git -C "$repo" mv docs/a.md docs/b.md # staged rename
   run call_build_scope_set "$repo" out
   assert_success
-  assert_line "docs/a.md"             # old path joins via --no-renames
+  assert_line "docs/a.md" # old path joins via --no-renames
   assert_line "docs/b.md"
   rm -rf "$repo"
 }
 
 @test "build_scope_set: unborn HEAD does not fatal" {
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  echo x > "$repo/x.txt"; git -C "$repo" add x.txt
+  echo x > "$repo/x.txt"
+  git -C "$repo" add x.txt
   run call_build_scope_set "$repo" out
   assert_success
   assert_line "x.txt"
@@ -161,7 +181,8 @@ call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
 }
 
 @test "build_scope_set: invalid pathspec dies with usage error (exit 2)" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_build_scope_set "$repo" out ':('
   [[ "$status" -eq 2 ]]
   rm -rf "$repo"
@@ -169,9 +190,11 @@ call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
 
 @test "build_scope_set: empty scope returns 0 (set -e safe)" {
   # Track a file OUTSIDE the queried pathspec so ls-files returns empty.
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  echo x > "$repo/outside.txt"; git -C "$repo" add outside.txt
+  echo x > "$repo/outside.txt"
+  git -C "$repo" add outside.txt
   # `run` is LOAD-BEARING: $status exists only after bats run — a plain
   # subshell statement discards its exit code and the assert becomes a
   # tautology that every code path satisfies (PR #318 review, testing
@@ -201,9 +224,11 @@ call_build_scope_set() {           # <repo-cd-dir> <out-var> <pathspecs...>
 # ls-files-only gate was myopic (PR #318 review, red team: a per-file
 # rev-parse regression was invisible to it).
 counting_git_stub() {
-  local bin_dir; bin_dir=$(mktemp -d)
-  local real_git; real_git=$(command -v git)
-  cat > "$bin_dir/git" <<STUB
+  local bin_dir
+  bin_dir=$(mktemp -d)
+  local real_git
+  real_git=$(command -v git)
+  cat > "$bin_dir/git" << STUB
 #!/usr/bin/env bash
 printf 'a\n' >> '${COUNT_STUB_ALL:-/dev/null}'
 if [[ "\$1" == "ls-files" ]]; then
@@ -215,17 +240,21 @@ STUB
   printf '%s' "$bin_dir"
 }
 
-call_canonicalize() {               # <repo> <extra-env-assignments...> -- <lines...>
-  local repo="$1"; shift
+call_canonicalize() { # <repo> <extra-env-assignments...> -- <lines...>
+  local repo="$1"
+  shift
   local from_commit=false
   local -a pre=() lines=()
-  while [[ $# -gt 0 && "$1" != "--" ]]; do pre+=("$1"); shift; done
-  shift                             # drop --
+  while [[ $# -gt 0 && "$1" != "--" ]]; do
+    pre+=("$1")
+    shift
+  done
+  shift # drop --
   lines=("$@")
   (
     cd "$repo"
     unset _HUG_PATHSPEC_LOADED
-    . "$REPO_ROOT/git-config/lib/hug-common" >/dev/null 2>&1 || true
+    . "$REPO_ROOT/git-config/lib/hug-common" > /dev/null 2>&1 || true
     . "$REPO_ROOT/git-config/lib/hug-git-kit"
     local -a res=() unres=()
     if [[ "${pre[*]:-}" == *--from-commit* ]]; then
@@ -244,10 +273,13 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
 }
 
 @test "canonicalize: literal filenames resolve via ONE batched call (F-003)" {
-  local repo; repo=$(new_scratch_repo)
-  COUNT_STUB_COUNTER="$(mktemp)"; export COUNT_STUB_COUNTER
+  local repo
+  repo=$(new_scratch_repo)
+  COUNT_STUB_COUNTER="$(mktemp)"
+  export COUNT_STUB_COUNTER
   : > "$COUNT_STUB_COUNTER"
-  local bindir; bindir=$(counting_git_stub)
+  local bindir
+  bindir=$(counting_git_stub)
   run env PATH="$bindir:$PATH" bash -c '
     run_main() {
       cd "$1"
@@ -265,24 +297,33 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # per-line probe by design — that case is pinned by the dedicated
   # "unknown literal lands in unresolved" test, which does not count calls.)
   [[ $(wc -l < "$COUNT_STUB_COUNTER") -eq 1 ]] || {
-    echo "expected 1 git ls-files call, got $(wc -l < "$COUNT_STUB_COUNTER")"; return 1; }
+    echo "expected 1 git ls-files call, got $(wc -l < "$COUNT_STUB_COUNTER")"
+    return 1
+  }
   rm -rf "$bindir" "$COUNT_STUB_COUNTER" "$repo"
 }
 
 @test "canonicalize: 500 plain filenames => exactly one git ls-files invocation" {
-  local repo; repo=$(new_scratch_repo)
-  COUNT_STUB_COUNTER="$(mktemp)"; export COUNT_STUB_COUNTER
-  COUNT_STUB_ALL="$(mktemp)"; export COUNT_STUB_ALL
-  : > "$COUNT_STUB_COUNTER"; : > "$COUNT_STUB_ALL"
-  local bindir; bindir=$(counting_git_stub)
+  local repo
+  repo=$(new_scratch_repo)
+  COUNT_STUB_COUNTER="$(mktemp)"
+  export COUNT_STUB_COUNTER
+  COUNT_STUB_ALL="$(mktemp)"
+  export COUNT_STUB_ALL
+  : > "$COUNT_STUB_COUNTER"
+  : > "$COUNT_STUB_ALL"
+  local bindir
+  bindir=$(counting_git_stub)
   local -a big=()
-  local i; for ((i=1;i<=500;i++)); do big+=("docs/a.md"); done   # dupes fine
+  local i
+  for ((i = 1; i <= 500; i++)); do big+=("docs/a.md"); done # dupes fine
   # Write the 500 pathspecs to a file and have the inner bash source it,
   # so the array survives the subshell boundary without word-splitting
   # the double-quoted `bash -c` body (the original test's `${big[@]+…}`
   # expanded 500 words into the script text, then the inner re-expansion
   # saw an unset array). Function wrapper makes `local` valid.
-  local specfile; specfile=$(mktemp)
+  local specfile
+  specfile=$(mktemp)
   printf '%s\n' "${big[@]}" > "$specfile"
   run env PATH="$bindir:$PATH" bash -c "
     run_main() {
@@ -298,26 +339,31 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
     run_main
   "
   assert_success
-  assert_output "500"                # every dupe resolves
+  assert_output "500" # every dupe resolves
   # F-003 gate: exactly one `git ls-files` invocation (other git
   # subcommands — rev-parse --show-prefix, rev-parse --verify -q HEAD —
   # are environment probes, not the batched call).
   [[ $(wc -l < "$COUNT_STUB_COUNTER") -eq 1 ]] || {
-    echo "expected 1 git ls-files call, got $(wc -l < "$COUNT_STUB_COUNTER")"; return 1; }
+    echo "expected 1 git ls-files call, got $(wc -l < "$COUNT_STUB_COUNTER")"
+    return 1
+  }
   # Total-exec gate (bound, not exact): the whole call must stay at a
   # HANDFUL of git invocations — a per-line or per-file subprocess loop
   # (any subcommand) explodes past this bound even when the ls-files
   # count above stays at 1.
   [[ $(wc -l < "$COUNT_STUB_ALL") -le 5 ]] || {
-    echo "expected <=5 total git calls, got $(wc -l < "$COUNT_STUB_ALL")"; return 1; }
+    echo "expected <=5 total git calls, got $(wc -l < "$COUNT_STUB_ALL")"
+    return 1
+  }
   rm -rf "$bindir" "$COUNT_STUB_COUNTER" "$COUNT_STUB_ALL" "$repo" "$specfile"
 }
 
 @test "canonicalize: dir spec and glob RESOLVE (never marked unresolved)" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_canonicalize "$repo" -- 'docs/' 'docs/*.md'
   assert_success
-  assert_line "R:docs/a.md"          # ROOT-relative git spelling, not the input form
+  assert_line "R:docs/a.md" # ROOT-relative git spelling, not the input form
   refute_line "U:docs/"
   refute_line "U:docs/*.md"
   rm -rf "$repo"
@@ -327,7 +373,8 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # hug us --from-file run from sub/ with line 'a.txt': git emits
   # 'sub/a.txt'; membership must probe the lifted root spelling and push
   # it resolved — 'a.txt' alone never matches the root-relative set.
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   # run_main wrapper: `local` is only legal inside a function — at bash -c
   # top level the declaration errors ("can only be used in a function"),
   # the namerefs silently become globals, and the noise line rides $output
@@ -353,21 +400,24 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
 }
 
 @test "canonicalize: unknown literal lands in unresolved" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_canonicalize "$repo" -- ghost.txt
   assert_line "U:ghost.txt"
   rm -rf "$repo"
 }
 
 @test "canonicalize: --from-commit passes lines through untouched" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_canonicalize "$repo" --from-commit -- whatever-name.txt
-  assert_line "R:whatever-name.txt"   # NOT resolved against the repo
+  assert_line "R:whatever-name.txt" # NOT resolved against the repo
   rm -rf "$repo"
 }
 
 @test "canonicalize: empty records dropped (trailing-NUL guard)" {
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_canonicalize "$repo" -- docs/a.md
   assert_success
   assert_line "R:docs/a.md"
@@ -383,15 +433,18 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # (base hardcoded to ""), this would fall through to the per-line
   # fallback — verified here: the ls-files counter reads 1, meaning
   # the BATCH resolved it.
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   mkdir -p "$repo/sub"
   # Add a second tracked file at sub/ so the repo isn't identical to root.
   echo s > "$repo/sub/a.txt"
   git -C "$repo" add -A
   git -C "$repo" commit -q -m subfile
-  COUNT_STUB_COUNTER="$(mktemp)"; export COUNT_STUB_COUNTER
+  COUNT_STUB_COUNTER="$(mktemp)"
+  export COUNT_STUB_COUNTER
   : > "$COUNT_STUB_COUNTER"
-  local bindir; bindir=$(counting_git_stub)
+  local bindir
+  bindir=$(counting_git_stub)
   run env PATH="$bindir:$PATH" bash -c '
     run_main() {
       cd "$1/sub" || exit 1
@@ -413,7 +466,9 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # F-003: the batched ls-files call resolved it — counter == 1 means
   # no per-line fallback happened.
   [[ $(wc -l < "$COUNT_STUB_COUNTER") -eq 1 ]] || {
-    echo "expected 1 git ls-files call (batch), got $(wc -l < "$COUNT_STUB_COUNTER")"; return 1; }
+    echo "expected 1 git ls-files call (batch), got $(wc -l < "$COUNT_STUB_COUNTER")"
+    return 1
+  }
   rm -rf "$bindir" "$COUNT_STUB_COUNTER" "$repo"
 }
 
@@ -422,12 +477,16 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # '../a.txt' permanently shrank it and a later plain 'a.txt' (meaning
   # sub/a.txt from sub/) lifted to the ROOT spelling — silent no-match or
   # wrong-file unstage downstream (end-to-end repro'd vs merge-base).
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
+  git -C "$repo" config user.email t@t
+  git -C "$repo" config user.name t
   mkdir -p "$repo/sub"
-  printf 'root\n' > "$repo/a.txt"; printf 'sub\n' > "$repo/sub/a.txt"
-  git -C "$repo" add -A; git -C "$repo" commit -qm base
+  printf 'root\n' > "$repo/a.txt"
+  printf 'sub\n' > "$repo/sub/a.txt"
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm base
   run bash -c '
     run_main() {
       cd "$1/sub" || exit 1
@@ -443,9 +502,9 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
     run_main "$1" "$2"
   ' _ "$repo" "$REPO_ROOT"
   assert_success
-  assert_line "R:a.txt"          # ../a.txt lifted to the ROOT spelling
-  assert_line "R:sub/a.txt"      # plain a.txt STILL lifts under sub/ —
-                                 # the leak used to produce 'a.txt' here
+  assert_line "R:a.txt"     # ../a.txt lifted to the ROOT spelling
+  assert_line "R:sub/a.txt" # plain a.txt STILL lifts under sub/ —
+  # the leak used to produce 'a.txt' here
   refute_line --partial "U:"
   rm -rf "$repo"
 }
@@ -456,11 +515,14 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # bytes — the membership filter downstream never matched and scoped
   # from-file unstages answered a silent "No files matching …" exit 0
   # (security review; repro'd — pre-extraction failed LOUDLY instead).
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
+  git -C "$repo" config user.email t@t
+  git -C "$repo" config user.name t
   printf 'base\n' > "$repo/héllo.txt"
-  git -C "$repo" add -A; git -C "$repo" commit -qm base
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm base
   run bash -c '
     run_main() {
       cd "$1" || exit 1
@@ -474,8 +536,8 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
     run_main "$1" "$2"
   ' _ "$repo" "$REPO_ROOT"
   assert_success
-  assert_line "S:héllo.txt"                 # RAW bytes, not C-quoted
-  refute_line --partial 'h\303\251'         # the quoted spelling must NOT ride the set
+  assert_line "S:héllo.txt"         # RAW bytes, not C-quoted
+  refute_line --partial 'h\303\251' # the quoted spelling must NOT ride the set
   rm -rf "$repo"
 }
 
@@ -486,7 +548,8 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # dies downstream naming ITS OWN line, never poisons its siblings.
   # This branch had zero coverage before (PR #318 review, testing
   # specialist).
-  local repo; repo=$(new_scratch_repo)
+  local repo
+  repo=$(new_scratch_repo)
   run call_canonicalize "$repo" -- 'docs/a.md' ':(' 'root.txt'
   assert_success
   assert_line "R:docs/a.md"
@@ -503,11 +566,15 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
   # fan-out ('abbb.txt'). The LITERAL/FREE classification now routes any
   # glob/magic/dir spelling to the per-line path, restoring pre-extraction
   # fan-out semantics (spec contract; PR #318 review, adversarial pass).
-  local repo; repo=$(mktemp -d)
+  local repo
+  repo=$(mktemp -d)
   git -C "$repo" init -q
-  git -C "$repo" config user.email t@t; git -C "$repo" config user.name t
-  printf 'base\n' > "$repo/a*.txt"; printf 'base\n' > "$repo/abbb.txt"
-  git -C "$repo" add -A; git -C "$repo" commit -qm base
+  git -C "$repo" config user.email t@t
+  git -C "$repo" config user.name t
+  printf 'base\n' > "$repo/a*.txt"
+  printf 'base\n' > "$repo/abbb.txt"
+  git -C "$repo" add -A
+  git -C "$repo" commit -qm base
   run bash -c '
     run_main() {
       cd "$1" || exit 1
@@ -523,8 +590,8 @@ call_canonicalize() {               # <repo> <extra-env-assignments...> -- <line
     run_main "$1" "$2"
   ' _ "$repo" "$REPO_ROOT"
   assert_success
-  assert_line "R:a*.txt"      # the literal file itself
-  assert_line "R:abbb.txt"    # AND the glob's fan-out — never dropped
+  assert_line "R:a*.txt"   # the literal file itself
+  assert_line "R:abbb.txt" # AND the glob's fan-out — never dropped
   refute_line --partial "U:"
   rm -rf "$repo"
 }

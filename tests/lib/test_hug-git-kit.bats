@@ -26,37 +26,37 @@ setup() {
 }
 
 @test "hug-git-kit: sources hug-git-repo functions" {
-  declare -F check_git_repo >/dev/null
+  declare -F check_git_repo > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-state functions" {
-  declare -F has_untracked_or_pending_changes >/dev/null
+  declare -F has_untracked_or_pending_changes > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-files functions" {
-  declare -F list_staged_files >/dev/null
+  declare -F list_staged_files > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-discard functions" {
-  declare -F discard_all_unstaged >/dev/null
+  declare -F discard_all_unstaged > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-branch functions" {
-  declare -F compute_local_branch_details >/dev/null
+  declare -F compute_local_branch_details > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-commit functions" {
-  declare -F count_commits_in_range >/dev/null
+  declare -F count_commits_in_range > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-upstream functions" {
-  declare -F handle_upstream_operation >/dev/null
+  declare -F handle_upstream_operation > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-backup functions" {
-  declare -F create_backup_branch >/dev/null
+  declare -F create_backup_branch > /dev/null
 }
 
 @test "hug-git-kit: sources hug-git-rebase functions" {
-  declare -F rbc_resolve >/dev/null
+  declare -F rbc_resolve > /dev/null
 }

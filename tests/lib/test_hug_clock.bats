@@ -60,8 +60,8 @@ load '../../git-config/lib/hug-clock'
   local real_epoch now_epoch
   real_epoch=$(date -u +%s)
   now_epoch=$output
-  (( now_epoch - real_epoch <= 5 ))
-  (( real_epoch - now_epoch <= 5 ))
+  ((now_epoch - real_epoch <= 5))
+  ((real_epoch - now_epoch <= 5))
 }
 
 @test "hug_clock_epoch: returns override verbatim" {

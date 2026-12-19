@@ -45,7 +45,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   run validate_commitish "--target" "invalidref"
   assert_failure
   assert_output --partial "Invalid commitish for --target: invalidref"
@@ -55,7 +55,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   validate_commitish "--target" HEAD
 }
 
@@ -67,7 +67,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   ensure_commit_exists HEAD
 }
 

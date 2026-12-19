@@ -40,15 +40,15 @@ teardown() {
   local m ma mff mkeep
   # ^-anchored (2-space indent + space after name): "hug m" must not
   # capture "hug ma"/"hug mff"/"hug mkeep" lines.
-  m="$(grep -n '^  hug m ' <<<"$output" | cut -d: -f1)"
-  ma="$(grep -n '^  hug ma ' <<<"$output" | cut -d: -f1)"
-  mff="$(grep -n '^  hug mff ' <<<"$output" | cut -d: -f1)"
-  mkeep="$(grep -n '^  hug mkeep ' <<<"$output" | cut -d: -f1)"
+  m="$(grep -n '^  hug m ' <<< "$output" | cut -d: -f1)"
+  ma="$(grep -n '^  hug ma ' <<< "$output" | cut -d: -f1)"
+  mff="$(grep -n '^  hug mff ' <<< "$output" | cut -d: -f1)"
+  mkeep="$(grep -n '^  hug mkeep ' <<< "$output" | cut -d: -f1)"
   # All four family members listed...
   [[ -n "$m" && -n "$ma" && -n "$mff" && -n "$mkeep" ]]
   # ...in ONE alphabetical run: the script row mff sits BETWEEN the registry
   # rows ma and mkeep — no script-block-then-registry-block split.
-  (( m < ma && ma < mff && mff < mkeep ))
+  ((m < ma && ma < mff && mff < mkeep))
   # Kind markers explain why -h differs across the run.
   assert_output --partial "(git alias)"
 }

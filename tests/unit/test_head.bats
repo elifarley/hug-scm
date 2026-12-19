@@ -67,22 +67,22 @@ teardown() {
   # Get current HEAD
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   run hug h back --force
   assert_success
-  
+
   # HEAD should have moved back
   local new_head
   new_head=$(git rev-parse HEAD)
   assert_not_equal "$original_head" "$new_head"
-  
+
   # Changes should be staged
   run git diff --cached --name-only
   assert_output --partial "feature2.txt"
-  
+
   run git diff --name-only
   assert_output ""
-  
+
   run git status --short
   assert_output --partial "A  feature2.txt"
 }
@@ -91,19 +91,19 @@ teardown() {
   # Get current HEAD
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   run hug h back 2 --force
   assert_success
-  
+
   # Should have moved back 2 commits
   local new_head
   new_head=$(git rev-parse HEAD)
-  
+
   # Check we're at initial commit
   run git log --oneline
   assert_output --partial "Initial commit"
   refute_output --partial "Add feature 1"
-  
+
   run git status --short
   assert_output --partial "A  feature1.txt"
   assert_output --partial "A  feature2.txt"
@@ -115,51 +115,51 @@ teardown() {
 @test "hug h back: preserves staged, unstaged, untracked, and ignored artefacts" {
   local repo
   repo=$(create_test_repo_with_head_mixed_state)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   run hug h back --force
   assert_success
-  
+
   run git rev-parse HEAD
   assert_output --partial "$(git rev-parse --short "${original_head}~1")"
-  
+
   run git log -1 --format=%s
   assert_output --partial "Add tracked baseline"
-  
+
   run git diff --cached --name-status
   assert_output --partial "M	tracked.txt"
-  
+
   run git diff --name-status
   assert_output --partial "M	tracked.txt"
-  
+
   run git diff --cached tracked.txt
   assert_output --partial "delta commit"
   assert_output --partial "alpha staged"
-  
+
   run git diff tracked.txt
   assert_output --partial "epsilon unstaged"
-  
+
   assert_git_status_contains "? scratch.txt"
   assert_file_exists "scratch.txt"
-  
+
   run git check-ignore -v ignored.txt
   assert_success
   assert_output --partial "ignored.txt"
-  
+
   assert_file_contains "tracked.txt" "alpha staged"
   assert_file_contains "tracked.txt" "delta commit"
   assert_file_contains "tracked.txt" "epsilon unstaged"
-  
+
   run head -n 1 tracked.txt
   assert_output "alpha staged"
 
   run tail -n 1 tracked.txt
   assert_output "epsilon unstaged"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -172,20 +172,20 @@ teardown() {
 @test "hug h undo: moves HEAD back 1 commit, keeps commit changes unstaged" {
   run hug h undo --force
   assert_success
-  
+
   # Changes should be unstaged or untracked after an undo.
   # For this specific case, 'feature2.txt' must be untracked.
   run git ls-files --others --exclude-standard
   assert_output --partial "feature2.txt"
-  
+
   # Nothing should be staged
   run git diff --cached
   assert_output ""
-  
+
   # Nothing additional should be unstaged (tracked tree matches HEAD)
   run git diff --name-only
   assert_output ""
-  
+
   run git status --short
   assert_output --partial "?? feature2.txt"
 }
@@ -193,16 +193,16 @@ teardown() {
 @test "hug h undo N: moves HEAD back N commits, keeps commit changes unstaged" {
   run hug h undo 2 --force
   assert_success
-  
+
   # Both files should be present but unstaged
   assert_file_exists "feature1.txt"
   assert_file_exists "feature2.txt"
-  
+
   # Should be at initial commit
   run git log --oneline
   assert_output --partial "Initial commit"
   refute_output --partial "Add feature"
-  
+
   run git status --short
   assert_output --partial "?? feature1.txt"
   assert_output --partial "?? feature2.txt"
@@ -215,42 +215,42 @@ teardown() {
 @test "hug h undo: merges commit delta with staged and unstaged edits in working tree" {
   local repo
   repo=$(create_test_repo_with_head_mixed_state)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   run hug h undo --force
   assert_success
-  
+
   run git rev-parse HEAD
   assert_output --partial "$(git rev-parse --short "${original_head}~1")"
-  
+
   run git diff --cached --name-only
   assert_output ""
-  
+
   run git diff --name-status
   assert_output --partial "M	tracked.txt"
-  
+
   run git status --short
   assert_output --partial " M tracked.txt"
   assert_output --partial "?? scratch.txt"
-  
+
   assert_file_contains "tracked.txt" "alpha staged"
   assert_file_contains "tracked.txt" "delta commit"
   assert_file_contains "tracked.txt" "epsilon unstaged"
-  
+
   run head -n 1 tracked.txt
   assert_output "alpha staged"
 
   run tail -n 1 tracked.txt
   assert_output "epsilon unstaged"
-  
+
   run git check-ignore -v ignored.txt
   assert_success
   assert_output --partial "ignored.txt"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -264,7 +264,7 @@ teardown() {
   run hug h steps feature2.txt
   assert_success
   assert_output --partial "0 steps back"
-  
+
   # feature1.txt was changed 1 commit ago
   run hug h steps feature1.txt
   assert_success
@@ -315,19 +315,19 @@ teardown() {
 @test "hug h rollback N: moves HEAD back N commit, discards the commit changes" {
   # Add an uncommitted change that should be preserved
   echo "uncommitted" > uncommitted.txt
-  
+
   run hug h rollback 2 --force
   assert_success
-  
+
   # Should be at initial commit
   run git log --oneline
   assert_output --partial "Initial commit"
   refute_output --partial "Add feature"
-  
+
   # Committed files should NOT exist (rollback discards commit changes)
   assert_file_not_exists "feature1.txt"
   assert_file_not_exists "feature2.txt"
-  
+
   # But uncommitted file should still exist (uncommitted changes preserved)
   assert_file_exists "uncommitted.txt"
 }
@@ -337,18 +337,18 @@ teardown() {
 @test "hug h rollback: aborts when local modifications would be lost" {
   local repo
   repo=$(create_test_repo_with_head_conflict_state)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   run hug h rollback --force
   assert_failure
   assert_output_contains "Could not reset"
-  
+
   run git status --short
   assert_output --partial " M tracked.txt"
-  
+
   assert_file_contains "tracked.txt" "alpha local"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -361,30 +361,30 @@ teardown() {
   # Get the commit hash of first commit
   local first_commit
   first_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   # Ensure untracked and ignored files survive the rewind
   echo "untracked scratch" > scratch.tmp
   echo "ignored.log" > ignored.log
   echo "ignored.log" >> .gitignore
   git add .gitignore
   git commit -q -m "Track ignore rule"
-  
+
   run hug h rewind "$first_commit" --force
   assert_success
-  
+
   # Should be at initial commit with clean state
   run git log --oneline
   assert_output --partial "Initial commit"
   refute_output --partial "Add feature"
-  
+
   # Added files should be gone
   assert_file_not_exists "feature1.txt"
   assert_file_not_exists "feature2.txt"
-  
+
   # Untracked and ignored artefacts remain
   assert_file_exists "scratch.tmp"
   assert_file_exists "ignored.log"
-  
+
   # Tracked tree should be clean; only untracked artefacts remain.
   run git status --short
   assert_output --partial "?? scratch.tmp"
@@ -395,39 +395,39 @@ teardown() {
 @test "hug h rewind: discards tracked staged and unstaged edits but preserves untracked and ignored files" {
   local repo
   repo=$(create_test_repo_with_head_mixed_state)
-  pushd "$repo" >/dev/null
-  
+  pushd "$repo" > /dev/null
+
   local target
   target=$(git rev-parse HEAD~1)
   local target_short
   target_short=$(git rev-parse --short "$target")
-  
+
   run hug h rewind "$target" --force
   assert_success
-  
+
   run git rev-parse --short HEAD
   assert_output "$target_short"
-  
+
   run git diff --cached --name-only
   assert_output ""
-  
+
   run git diff --name-only
   assert_output ""
-  
+
   assert_git_status_contains "? scratch.txt"
   assert_file_exists "scratch.txt"
   assert_file_exists "ignored.txt"
   run git check-ignore -v ignored.txt
   assert_success
   assert_output --partial "ignored.txt"
-  
+
   assert_file_contains "tracked.txt" "alpha baseline"
   assert_file_contains "tracked.txt" "beta baseline"
   assert_file_not_contains "tracked.txt" "alpha staged"
   assert_file_not_contains "tracked.txt" "delta commit"
   assert_file_not_contains "tracked.txt" "epsilon unstaged"
-  
-  popd >/dev/null
+
+  popd > /dev/null
   rm -rf "$repo"
 }
 
@@ -445,10 +445,10 @@ teardown() {
   # Get hash of first feature commit
   local target_commit
   target_commit=$(git log --oneline --all | grep "Add feature 1" | awk '{print $1}')
-  
+
   run hug h back "$target_commit" --force
   assert_success
-  
+
   # HEAD should be at that commit
   run git log --oneline -1
   assert_output --partial "Add feature 1"
@@ -457,10 +457,10 @@ teardown() {
 @test "hug h steps --raw: shows raw step count" {
   run hug h steps --raw feature2.txt
   assert_success
-  
+
   # --raw option returns just the step count (0 for file modified in HEAD)
   assert_output "0"
-  
+
   # Test with a file from an older commit
   run hug h steps --raw feature1.txt
   assert_success
@@ -472,14 +472,14 @@ teardown() {
   local test_repo
   test_repo=$(create_test_repo)
   cd "$test_repo"
-  
+
   # Try to undo when there's only one commit
   run hug h undo --force
-  
+
   # Should succeed and undo the root commit
   assert_success
   assert_output --partial "Undone root commit"
-  
+
   # File should still exist but be untracked (not staged)
   assert_file_exists "README.md"
   run git status --porcelain
@@ -490,12 +490,12 @@ teardown() {
   local test_repo
   test_repo=$(create_test_repo)
   cd "$test_repo"
-  
+
   run hug h back --force
-  
+
   assert_success
   assert_output --partial "root commit undone"
-  
+
   # File should be staged for new initial commit
   run git status --porcelain
   assert_output "A  README.md"
@@ -505,7 +505,7 @@ teardown() {
   local test_repo
   test_repo=$(create_test_repo)
   cd "$test_repo"
-  
+
   # Without proper confirmation, should fail
   run bash -c 'echo "n" | hug h rollback'
   assert_failure
@@ -516,21 +516,21 @@ teardown() {
   local test_repo
   test_repo=$(create_test_repo)
   cd "$test_repo"
-  
+
   # Add untracked and ignored files
   echo "untracked content" > untracked.txt
   echo "*.log" > .gitignore
   echo "ignored content" > test.log
   git add .gitignore
   git commit --amend -m "Initial with gitignore"
-  
+
   run bash -c 'echo "rollback" | hug h rollback'
   assert_success
-  
+
   # Tracked files deleted
   assert_file_not_exists "README.md"
   assert_file_not_exists ".gitignore"
-  
+
   # Untracked and ignored files preserved
   assert_file_exists "untracked.txt"
   assert_file_exists "test.log"
@@ -539,10 +539,10 @@ teardown() {
 @test "hug h operations preserve untracked files" {
   # Add an untracked file
   echo "untracked" > untracked.txt
-  
+
   run hug h back --force
   assert_success
-  
+
   # Untracked file should still exist
   assert_file_exists "untracked.txt"
 }
@@ -552,7 +552,7 @@ teardown() {
   echo "*.log" >> .gitignore
   echo "ignored" > test.log
   git add .gitignore && git commit -m "Add gitignore"
-  
+
   run hug h back --force
   assert_success
   assert_file_exists "untracked.txt"
@@ -564,7 +564,7 @@ teardown() {
   echo "*.log" >> .gitignore
   echo "ignored" > test.log
   git add .gitignore && git commit -m "Add gitignore"
-  
+
   run hug h undo --force
   assert_success
   assert_file_exists "untracked.txt"
@@ -576,7 +576,7 @@ teardown() {
   echo "*.log" >> .gitignore
   echo "ignored" > test.log
   git add .gitignore && git commit -m "Add gitignore"
-  
+
   run hug h rollback --force
   assert_success
   assert_file_exists "untracked.txt"
@@ -588,7 +588,7 @@ teardown() {
   echo "*.log" >> .gitignore
   echo "ignored" > test.log
   git add .gitignore && git commit -m "Add gitignore"
-  
+
   run bash -c 'export HUG_DISABLE_GUM=true; echo "y" | hug h rewind'
   assert_success
   assert_file_exists "untracked.txt"
@@ -658,10 +658,10 @@ teardown() {
 @test "hug h back: handles going back to initial commit" {
   local initial_commit
   initial_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   run hug h back "$initial_commit" --force
   assert_success
-  
+
   # Should be at initial commit
   local current_head
   current_head=$(git rev-parse HEAD)
@@ -672,10 +672,10 @@ teardown() {
   # Stage a new file
   echo "staged" > staged.txt
   git add staged.txt
-  
+
   run hug h back --force
   assert_success
-  
+
   # Staged file should still be staged
   run git diff --cached --name-only
   assert_output --partial "staged.txt"
@@ -684,10 +684,10 @@ teardown() {
 @test "hug h back: preserves unstaged changes" {
   # Make unstaged changes
   echo "modified" >> README.md
-  
+
   run hug h back --force
   assert_success
-  
+
   # Unstaged changes should still be there
   run git diff --name-only
   assert_output --partial "README.md"
@@ -717,7 +717,7 @@ teardown() {
 
 @test "hug h back: requires confirmation when staged changes exist" {
   setup_gum_mock
-  export HUG_TEST_GUM_CONFIRM="no"    # Simulate cancelling gum confirm (warn prompt)
+  export HUG_TEST_GUM_CONFIRM="no" # Simulate cancelling gum confirm (warn prompt)
 
   local original_head
   original_head=$(git rev-parse HEAD)
@@ -754,10 +754,10 @@ teardown() {
 @test "hug h back: handles moving back 0 commits (stays at HEAD)" {
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   run hug h back HEAD --force
   assert_success
-  
+
   local new_head
   new_head=$(git rev-parse HEAD)
   assert_equal "$original_head" "$new_head"
@@ -769,12 +769,12 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   run hug h back -t "7 days ago" --force
   assert_success
   assert_output --partial "Moved HEAD back"
@@ -786,17 +786,17 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   echo "test3" > test3.txt
   git add test3.txt
   GIT_COMMITTER_DATE="2024-01-20 10:00:00" GIT_AUTHOR_DATE="2024-01-20 10:00:00" \
     git commit -q -m "Test commit 3"
-  
+
   run hug h back --temporal "2024-01-12" --force
   assert_success
   assert_output --partial "Moved HEAD back"
@@ -839,7 +839,7 @@ teardown() {
 @test "hug h undo: handles going back to initial commit" {
   local initial_commit
   initial_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   run hug h undo "$initial_commit" --force
   assert_success
 }
@@ -847,10 +847,10 @@ teardown() {
 @test "hug h undo: preserves unstaged changes" {
   # Make unstaged changes
   echo "modified" >> README.md
-  
+
   run hug h undo --force
   assert_success
-  
+
   # Unstaged changes should still be there
   run git diff --name-only
   assert_output --partial "README.md"
@@ -879,7 +879,7 @@ teardown() {
 
 @test "hug h undo: requires confirmation when staged changes exist" {
   setup_gum_mock
-  export HUG_TEST_GUM_CONFIRM="no"    # Simulate cancelling gum confirm (warn prompt)
+  export HUG_TEST_GUM_CONFIRM="no" # Simulate cancelling gum confirm (warn prompt)
 
   local original_head
   original_head=$(git rev-parse HEAD)
@@ -903,7 +903,7 @@ teardown() {
 
 @test "hug h undo: requires confirmation when unstaged changes exist" {
   setup_gum_mock
-  export HUG_TEST_GUM_CONFIRM="no"    # Simulate cancelling gum confirm (warn prompt)
+  export HUG_TEST_GUM_CONFIRM="no" # Simulate cancelling gum confirm (warn prompt)
 
   local original_head
   original_head=$(git rev-parse HEAD)
@@ -928,10 +928,10 @@ teardown() {
   # Stage a change
   echo "staged content" > staged.txt
   git add staged.txt
-  
+
   run hug h undo --force
   assert_success
-  
+
   # Changes from undone commit plus staged changes should be unstaged
   run git status --short
   assert_output --partial "??"
@@ -943,12 +943,12 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   run hug h undo -t "7 days ago" --force
   assert_success
   assert_output --partial "Moved HEAD back"
@@ -960,17 +960,17 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   echo "test3" > test3.txt
   git add test3.txt
   GIT_COMMITTER_DATE="2024-01-20 10:00:00" GIT_AUTHOR_DATE="2024-01-20 10:00:00" \
     git commit -q -m "Test commit 3"
-  
+
   run hug h undo --temporal "2024-01-12" --force
   assert_success
   assert_output --partial "Moved HEAD back"
@@ -1051,10 +1051,10 @@ teardown() {
   echo "uncommitted" >> README.md
   echo "new file" > newfile.txt
   git add newfile.txt
-  
+
   run hug h rewind --force
   assert_success
-  
+
   # All changes should be gone
   assert_git_clean
   assert_file_not_exists "newfile.txt"
@@ -1068,10 +1068,10 @@ teardown() {
 @test "hug h rewind: handles moving to initial commit" {
   local initial_commit
   initial_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   run hug h rewind "$initial_commit" --force
   assert_success
-  
+
   local current_head
   current_head=$(git rev-parse HEAD)
   assert_equal "$current_head" "$initial_commit"
@@ -1083,12 +1083,12 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   run hug h rewind -t "7 days ago" --force
   assert_success
   assert_output --partial "Rewind complete"
@@ -1112,7 +1112,7 @@ teardown() {
 
 @test "hug h rollback: shows help with -h" {
   run hug h rollback -h
-  assert_success  # -h exits with 0
+  assert_success # -h exits with 0
   assert_output --partial "hug h rollback"
 }
 
@@ -1126,15 +1126,15 @@ teardown() {
   # Add uncommitted change to existing file
   echo "modified" >> README.md
   git add README.md
-  
+
   # Create and commit something to rollback
   echo "temp" > temp.txt
   git add temp.txt
   git commit -q -m "Temp commit"
-  
+
   run hug h rollback --force
   assert_success
-  
+
   # git reset --keep has specific behavior - it aborts if changes conflict
   # The fact that it succeeded means uncommitted changes were handled properly
   # The temp.txt commit should be gone
@@ -1144,15 +1144,15 @@ teardown() {
 @test "hug h rollback: preserves uncommitted unstaged changes" {
   # Make unstaged change
   echo "modified" >> README.md
-  
+
   # Create and commit something to rollback
   echo "temp" > temp.txt
   git add temp.txt
   git commit -q -m "Temp commit"
-  
+
   run hug h rollback --force
   assert_success
-  
+
   # Unstaged change should still be there
   run git diff --name-only
   assert_output --partial "README.md"
@@ -1169,12 +1169,12 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   run hug h rollback -t "7 days ago" --force
   assert_success
   assert_output --partial "Roll back HEAD"
@@ -1208,13 +1208,13 @@ teardown() {
 @test "hug h squash: squashes last 2 commits by default" {
   local original_count
   original_count=$(git rev-list --count HEAD)
-  
+
   run hug h squash --force
   assert_success
-  
+
   local new_count
   new_count=$(git rev-list --count HEAD)
-  
+
   # Should have one less commit
   assert_equal "$new_count" "$((original_count - 1))"
 }
@@ -1223,13 +1223,13 @@ teardown() {
   # We have 3 commits total (initial + 2 features)
   local original_count
   original_count=$(git rev-list --count HEAD)
-  
+
   run hug h squash 2 --force
   assert_success
-  
+
   local new_count
   new_count=$(git rev-list --count HEAD)
-  
+
   # Should have squashed 2 into 1
   assert_equal "$new_count" "$((original_count - 1))"
 }
@@ -1240,24 +1240,24 @@ teardown() {
   local prev_message
   head_message=$(git log -1 --format=%s)
   prev_message=$(git log -2 --format=%s | tail -n 1)
-  
+
   run hug h squash --force
   assert_success
-  
+
   # The commit message should contain the squash prefix and references to the squashed commits
   local new_message
   new_message=$(git log -1 --format=%B)
-  
+
   # Should contain the squash indicator in the commit message, not command output
-  if ! grep -Fq "[squash] 2 commits" <<<"$new_message"; then
+  if ! grep -Fq "[squash] 2 commits" <<< "$new_message"; then
     fail "Expected commit message to include squash summary"
   fi
-  
+
   # Should contain parts of both original commit messages
-  if ! grep -Fq "$head_message" <<<"$new_message"; then
+  if ! grep -Fq "$head_message" <<< "$new_message"; then
     fail "Expected commit message to include original HEAD message"
   fi
-  if ! grep -Fq "$prev_message" <<<"$new_message"; then
+  if ! grep -Fq "$prev_message" <<< "$new_message"; then
     fail "Expected commit message to include previous commit message"
   fi
 }
@@ -1288,7 +1288,7 @@ teardown() {
 
 @test "hug h squash: requires confirmation when staged changes exist" {
   setup_gum_mock
-  export HUG_TEST_GUM_CONFIRM="no"    # Simulate cancelling gum confirm (warn prompt)
+  export HUG_TEST_GUM_CONFIRM="no" # Simulate cancelling gum confirm (warn prompt)
 
   echo "staged work" > staged.txt
   git add staged.txt
@@ -1318,20 +1318,20 @@ teardown() {
   fi
   local squashed_head_subject
   squashed_head_subject=$(git log -1 --format=%s)
-  
+
   run hug h squash "$target_commit" --force
   assert_success
-  
+
   local new_message
   new_message=$(git log -1 --format=%B)
-  
-  if ! grep -Fq "[squash] $commits_to_squash $commit_word" <<<"$new_message"; then
+
+  if ! grep -Fq "[squash] $commits_to_squash $commit_word" <<< "$new_message"; then
     fail "Expected commit message to include squash summary"
   fi
-  if ! grep -Fq "$squashed_head_subject" <<<"$new_message"; then
+  if ! grep -Fq "$squashed_head_subject" <<< "$new_message"; then
     fail "Expected commit message to include squashed commit subject"
   fi
-  
+
   # Parent of the squash commit should be the target commit hash noted earlier
   local parent_commit
   parent_commit=$(git rev-parse HEAD^)
@@ -1340,10 +1340,10 @@ teardown() {
 
 @test "hug h squash: preserves uncommitted changes" {
   echo "uncommitted" > uncommitted.txt
-  
+
   run hug h squash --force
   assert_success
-  
+
   # Uncommitted file should still exist
   assert_file_exists "uncommitted.txt"
 }
@@ -1353,7 +1353,7 @@ teardown() {
   local test_repo
   test_repo=$(create_test_repo)
   cd "$test_repo"
-  
+
   # Try to squash when we only have 1 commit (can't squash 2 from 1)
   run hug h squash --force
   # Should fail or gracefully handle
@@ -1371,12 +1371,12 @@ teardown() {
   git add test1.txt
   GIT_COMMITTER_DATE="2024-01-10 10:00:00" GIT_AUTHOR_DATE="2024-01-10 10:00:00" \
     git commit -q -m "Test commit 1"
-  
+
   echo "test2" > test2.txt
   git add test2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit 2"
-  
+
   run hug h squash -t "7 days ago" --force
   assert_success
   assert_output --partial "Squash complete"
@@ -1443,7 +1443,7 @@ EOF
   local new_message
   new_message=$(git log -1 --format=%B)
 
-  if ! grep -Fq "$test_msg" <<<"$new_message"; then
+  if ! grep -Fq "$test_msg" <<< "$new_message"; then
     fail "Expected commit message to include editor marker"
   fi
 }
@@ -1466,7 +1466,7 @@ EOF
   new_message=$(git log -1 --format=%B)
 
   # Should contain first squashed commit message (editor was pre-populated with it)
-  if ! grep -Fq "$(echo "$first_squashed_message" | head -n 1)" <<<"$new_message"; then
+  if ! grep -Fq "$(echo "$first_squashed_message" | head -n 1)" <<< "$new_message"; then
     fail "Expected commit message to include first squashed commit message content"
   fi
 }
@@ -1511,9 +1511,12 @@ EOF
 
 @test "h-squash -u on synced upstream: exit 0, HEAD unchanged, NO new commit created (empty-target guard)" {
   create_test_repo_with_history
-  local before; before=$(git rev-parse HEAD)
-  local commit_count_before; commit_count_before=$(git rev-list --count HEAD)
-  local branch; branch=$(git branch --show-current)
+  local before
+  before=$(git rev-parse HEAD)
+  local commit_count_before
+  commit_count_before=$(git rev-list --count HEAD)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "hsquash-synced-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -1540,9 +1543,12 @@ EOF
   # ("No commits to squash", exit 0, no commit created). Pins the branch against
   # a future "dead code" cleanup that mistakes it for unreachable — see the
   # assertion-area comment below for what actually detects the regression.
-  local head_sha; head_sha=$(git rev-parse HEAD)
-  local before; before=$(git rev-parse HEAD)
-  local commit_count_before; commit_count_before=$(git rev-list --count HEAD)
+  local head_sha
+  head_sha=$(git rev-parse HEAD)
+  local before
+  before=$(git rev-parse HEAD)
+  local commit_count_before
+  commit_count_before=$(git rev-list --count HEAD)
 
   run hug h squash "$head_sha" --force
   assert_success
@@ -1628,7 +1634,7 @@ EOF
 @test "hug h files: handles commit hash target" {
   local first_feature
   first_feature=$(git log --oneline --all | grep "Add feature 1" | awk '{print $1}')
-  
+
   run hug h files "$first_feature"
   assert_success
 }
@@ -1685,7 +1691,7 @@ EOF
   local repo
   repo=$(create_test_repo_with_dated_commits)
   cd "$repo" || exit 1
-  
+
   # Test: should show files from last 10 days (relative to HEAD which is day 20)
   # This should include day10, day15, day20
   run hug h files -t "10 days ago"
@@ -1693,7 +1699,7 @@ EOF
   assert_output --partial "day15.txt"
   assert_output --partial "day20.txt"
   refute_output --partial "day1.txt"
-  
+
   cd "$TEST_REPO" || exit 1
   rm -rf "$repo"
 }
@@ -1702,7 +1708,7 @@ EOF
   local repo
   repo=$(create_test_repo_with_dated_commits)
   cd "$repo" || exit 1
-  
+
   # Test: should show files since 2024-01-12 (finds first commit on/after: day15)
   # So range is day15..HEAD which only includes day20
   run hug h files -t "2024-01-12"
@@ -1710,7 +1716,7 @@ EOF
   assert_output --partial "day20.txt"
   assert_output --partial "since '2024-01-12'"
   refute_output --partial "day1.txt"
-  
+
   cd "$TEST_REPO" || exit 1
   rm -rf "$repo"
 }
@@ -1737,13 +1743,13 @@ EOF
   local repo
   repo=$(create_test_repo_with_dated_commits)
   cd "$repo" || exit 1
-  
+
   # Test: should show patch and stats for files in last 10 days
   run hug h files -t "10 days ago" -p
   assert_success
   assert_output --partial "diff --git"
   assert_output --partial "day"
-  
+
   cd "$TEST_REPO" || exit 1
   rm -rf "$repo"
 }
@@ -1752,13 +1758,13 @@ EOF
   local repo
   repo=$(create_test_repo_with_dated_commits)
   cd "$repo" || exit 1
-  
+
   # Test: should show commit count in tip message
   run hug h files -t "10 days ago"
   assert_success
   assert_output --partial "in 2 commit"
   assert_output --partial "since '10 days ago'"
-  
+
   cd "$TEST_REPO" || exit 1
   rm -rf "$repo"
 }
@@ -1806,7 +1812,7 @@ EOF
 @test "hug h steps: handles file with no commits (does not exist message)" {
   # Create a new untracked file
   echo "new" > new.txt
-  
+
   run hug h steps new.txt
   assert_failure
   assert_output --partial "Needed a single revision"
@@ -1818,7 +1824,7 @@ EOF
 @test "hug h steps: handles file with no commits (Needed a single revision message)" {
   # Create a new untracked file
   echo "new" > new.txt
-  
+
   run hug h steps new.txt
   assert_failure
   assert_output --partial "Needed a single revision"
@@ -1828,10 +1834,10 @@ EOF
   echo "original" > original.txt
   git add original.txt
   git commit -q -m "Add original"
-  
+
   git mv original.txt renamed.txt
   git commit -q -m "Rename file"
-  
+
   run hug h steps renamed.txt
   assert_success
   assert_output --partial "0 steps back"
@@ -1842,7 +1848,7 @@ EOF
   echo "code" > src/main.js
   git add src/main.js
   git commit -q -m "Add main.js"
-  
+
   run hug h steps src/main.js
   assert_success
   assert_output --partial "0 steps back"
@@ -1855,24 +1861,24 @@ EOF
 @test "hug h back then h undo reverses properly" {
   local original_head
   original_head=$(git rev-parse HEAD)
-  
+
   # Go back
   hug h back --force --quiet
-  
+
   # Commit the staged changes
   git commit -q -m "Re-commit"
-  
+
   local after_recommit
   after_recommit=$(git rev-parse HEAD)
-  
+
   # Should be back at same content (though different commit hash)
   assert_not_equal "$original_head" "$after_recommit"
 }
 
 @test "hug h operations work with detached HEAD" {
   # Detach HEAD
-  git checkout --detach HEAD >/dev/null 2>&1
-  
+  git checkout --detach HEAD > /dev/null 2>&1
+
   run hug h back --force
   assert_success
 }
@@ -1882,15 +1888,15 @@ EOF
 # -----------------------------------------------------------------------------
 @test "hug h commands handle merge commits" {
   # Create a branch
-  git checkout -b feature-branch >/dev/null 2>&1
+  git checkout -b feature-branch > /dev/null 2>&1
   echo "branch content" > branch.txt
   git add branch.txt
   git commit -q -m "Branch commit"
-  
+
   # Go back to main and merge
-  git checkout - >/dev/null 2>&1
-  git merge --no-ff feature-branch -m "Merge feature" >/dev/null 2>&1
-  
+  git checkout - > /dev/null 2>&1
+  git merge --no-ff feature-branch -m "Merge feature" > /dev/null 2>&1
+
   # h back should work
   run hug h back --force
   assert_success
@@ -1904,19 +1910,19 @@ EOF
   echo "v1" > complex.txt
   git add complex.txt
   git commit -q -m "v1"
-  
+
   echo "v2" >> complex.txt
   git add complex.txt
   git commit -q -m "v2"
-  
+
   echo "v3" >> complex.txt
   git add complex.txt
   git commit -q -m "v3"
-  
+
   run hug h steps complex.txt
   assert_success
   assert_output --partial "0 steps back"
-  
+
   # Check older file - feature1.txt is now 4 commits back (3 new + original 1)
   run hug h steps feature1.txt
   assert_success
@@ -1930,7 +1936,7 @@ EOF
     git add "file$i.txt"
     git commit -q -m "Add file$i"
   done
-  
+
   run hug h files 5
   assert_success
   # Should show all 5 files
@@ -1952,11 +1958,11 @@ EOF
   # Make conflicting changes
   echo "conflict line" >> feature2.txt
   git add feature2.txt
-  
+
   # This should preserve the staged conflict
   run hug h back --force
   assert_success
-  
+
   # Staged changes should still be there
   run git diff --cached --name-only
   assert_output --partial "feature2.txt"
@@ -1973,8 +1979,8 @@ EOF
   create_test_repo_with_history
   echo "dirty" >> feature1.txt
   run hug h rewind -y HEAD~1
-  [ "$status" -eq 3 ]      # HUG_EX_BLOCKED, sourced transitively via hug-common
-  [ "$status" -ne 0 ]      # backstop: a sourcing-order regression fails noisily, not silently
+  [ "$status" -eq 3 ] # HUG_EX_BLOCKED, sourced transitively via hug-common
+  [ "$status" -ne 0 ] # backstop: a sourcing-order regression fails noisily, not silently
 }
 
 @test "hug h rewind: clean tree + -y -> proceeds (warn) + restore hint" {
@@ -2035,24 +2041,29 @@ EOF
 
 @test "hug h rewind -u: ahead-upstream danger gate — confirm proceeds" {
   create_test_repo_with_history
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "rewind-ahead-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
   git remote add origin "$remote_repo"
   git push -q origin "$branch"
   git branch --set-upstream-to="origin/$branch" >&2
-  echo "extra" > extra.txt; git add extra.txt; git commit -q -m "local ahead commit"
-  local remote_tip; remote_tip=$(git rev-parse "origin/$branch")
+  echo "extra" > extra.txt
+  git add extra.txt
+  git commit -q -m "local ahead commit"
+  local remote_tip
+  remote_tip=$(git rev-parse "origin/$branch")
 
   run bash -c 'export HUG_DISABLE_GUM=true; echo "y" | hug h rewind -u'
   assert_success
-  [ "$(git rev-parse HEAD)" = "$remote_tip" ]   # rewound to upstream tip
+  [ "$(git rev-parse HEAD)" = "$remote_tip" ] # rewound to upstream tip
 }
 
 @test "hug h rewind -u: ahead-upstream danger gate — wrong input cancels" {
   create_test_repo_with_history
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "rewind-cancel-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -2060,12 +2071,15 @@ EOF
   git push -q origin "$branch"
   git branch --set-upstream-to="origin/$branch" >&2
   # Advance local 1 commit past origin so the helper yields a non-empty target.
-  echo "extra" > extra.txt; git add extra.txt; git commit -q -m "local ahead commit"
-  local head_before; head_before=$(git rev-parse HEAD)
+  echo "extra" > extra.txt
+  git add extra.txt
+  git commit -q -m "local ahead commit"
+  local head_before
+  head_before=$(git rev-parse HEAD)
 
   run bash -c 'export HUG_DISABLE_GUM=true; echo "no" | hug h rewind -u'
   assert_failure
-  [ "$(git rev-parse HEAD)" = "$head_before" ]   # HEAD unchanged — gate cancelled
+  [ "$(git rev-parse HEAD)" = "$head_before" ] # HEAD unchanged — gate cancelled
 }
 
 @test "hug h rewind -u: dirty tree -y is REFUSED (danger tier, exit 3) on upstream path" {
@@ -2076,19 +2090,22 @@ EOF
   # now dirty stays danger and clean lowers to warn. No HUG_DISABLE_GUM needed:
   # the danger-tier refusal fires before any gum prompt.
   create_test_repo_with_history
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "rewind-upstream-y-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
   git remote add origin "$remote_repo"
   git push -q origin "$branch"
   git branch --set-upstream-to="origin/$branch" >&2
-  echo "extra" > extra.txt; git add extra.txt; git commit -q -m "local ahead commit"
+  echo "extra" > extra.txt
+  git add extra.txt
+  git commit -q -m "local ahead commit"
   echo "dirty" >> feature1.txt
 
   run hug h rewind -u -y
-  [ "$status" -eq 3 ]      # HUG_EX_BLOCKED — -y cannot authorize the danger-tier upstream reset
-  [ "$status" -ne 0 ]      # backstop: a sourcing-order regression fails noisily, not silently
+  [ "$status" -eq 3 ] # HUG_EX_BLOCKED — -y cannot authorize the danger-tier upstream reset
+  [ "$status" -ne 0 ] # backstop: a sourcing-order regression fails noisily, not silently
 }
 
 @test "hug h rewind --help documents RESTORE" {
@@ -2112,7 +2129,8 @@ EOF
 @test "h-back -u on synced upstream: exit 0, HEAD unchanged (empty-target guard)" {
   create_test_repo_with_history
   before=$(git rev-parse HEAD)
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "hback-synced-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -2145,7 +2163,8 @@ EOF
 @test "h-undo -u on synced upstream: exit 0, HEAD unchanged (empty-target guard)" {
   create_test_repo_with_history
   before=$(git rev-parse HEAD)
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "hundo-synced-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -2183,7 +2202,8 @@ EOF
 @test "h-rollback -u on synced upstream: exit 0, HEAD unchanged (empty-target guard)" {
   create_test_repo_with_history
   before=$(git rev-parse HEAD)
-  local branch; branch=$(git branch --show-current)
+  local branch
+  branch=$(git branch --show-current)
   local remote_repo
   remote_repo=$(mktemp -d -p "${BATS_TEST_TMPDIR}" -t "hrollback-synced-XXXXXX")/origin.git
   git init --bare -q "$remote_repo"
@@ -2228,8 +2248,8 @@ EOF
   # reset mode explicitly). A silent forward move through a command named "back" surprised
   # users; restore is unambiguous.
   local descendant
-  descendant=$(git rev-parse HEAD)   # capture the tip BEFORE moving — the forward target (C)
-  git reset -q --hard HEAD~2         # HEAD -> A (root); tree clean, descendant is ahead of HEAD
+  descendant=$(git rev-parse HEAD) # capture the tip BEFORE moving — the forward target (C)
+  git reset -q --hard HEAD~2       # HEAD -> A (root); tree clean, descendant is ahead of HEAD
 
   run env HUG_FORCE=true hug h back "$descendant"
 
@@ -2237,7 +2257,7 @@ EOF
   assert_output --partial "is ahead of HEAD by 2 commit(s)"
   assert_output --partial "hug h restore"
   refute_output --partial "Already at target"
-  [ "$(git rev-parse HEAD)" != "$descendant" ]   # HEAD did NOT move
+  [ "$(git rev-parse HEAD)" != "$descendant" ] # HEAD did NOT move
 }
 
 @test "hug h squash <invalid-ref>: rejected loudly (garbage ref) (#229)" {
@@ -2283,13 +2303,13 @@ EOF
   # target (the `-z target_arg` structural guard), and the no-arg form stays pinned by
   # "hug h back: undoes root commit, files stay staged".
   local root_sha
-  root_sha=$(git rev-list --max-parents=0 HEAD)        # resolve while HEAD is still born
-  git update-ref -d HEAD                               # -> unborn HEAD: the post-root-undo recovery state
+  root_sha=$(git rev-list --max-parents=0 HEAD) # resolve while HEAD is still born
+  git update-ref -d HEAD                        # -> unborn HEAD: the post-root-undo recovery state
 
   run env HUG_FORCE=true hug h back "$root_sha"
 
   assert_failure
-  refute_output --partial "Already at target"          # must fail loudly, not no-op silently
+  refute_output --partial "Already at target" # must fail loudly, not no-op silently
 }
 
 # ============================================================================
@@ -2300,22 +2320,25 @@ EOF
 @test "hug h back <garbage> at root: loud failure, root commit intact (#234)" {
   # THE reason this batch exists: pre-fix, a garbage explicit target at root was
   # indistinguishable from "no parent of root" and triggered reset_root_commit.
-  local test_repo; test_repo=$(create_test_repo)
+  local test_repo
+  test_repo=$(create_test_repo)
   cd "$test_repo"
-  local root_sha; root_sha=$(git rev-parse HEAD)
+  local root_sha
+  root_sha=$(git rev-parse HEAD)
 
   run env HUG_FORCE=true hug h back definitely-not-a-ref
 
   assert_failure
   assert_output --partial "'definitely-not-a-ref' is not a valid commit"
-  [ "$(git rev-parse HEAD)" = "$root_sha" ]   # the destructive path never ran
+  [ "$(git rev-parse HEAD)" = "$root_sha" ] # the destructive path never ran
 }
 
 @test "hug h back 1 at root: loud failure quoting the user's literal (#234 behavior change)" {
   # HEAD~1 does not exist at root. Pre-fix this triggered root-recovery; an explicit target
   # is a user assertion, so it now fails loudly — quoting what the user TYPED ('1'), not the
   # internally-resolved HEAD~1 (the validator receives the literal input).
-  local test_repo; test_repo=$(create_test_repo)
+  local test_repo
+  test_repo=$(create_test_repo)
   cd "$test_repo"
 
   run env HUG_FORCE=true hug h back 1
@@ -2327,16 +2350,20 @@ EOF
 @test "hug h back <diverged-orphan-ref> at root: silent pass, sideways move preserved (#234)" {
   # Orphan branches DO diverge from the root (no common ancestor) — the "diverged at root"
   # shape is reachable. Policy: silent pass; today's sideways preview/reset, unchanged.
-  local test_repo; test_repo=$(create_test_repo)
+  local test_repo
+  test_repo=$(create_test_repo)
   cd "$test_repo"
-  local other_root; other_root=$(git rev-parse HEAD)
+  local other_root
+  other_root=$(git rev-parse HEAD)
   git checkout -q --orphan sideway
-  echo "s" > sideways.txt; git add sideways.txt; git commit -q -m "orphan root"
+  echo "s" > sideways.txt
+  git add sideways.txt
+  git commit -q -m "orphan root"
 
   run env HUG_FORCE=true hug h back "$other_root"
 
   assert_success
-  [ "$(git rev-parse HEAD)" = "$other_root" ]   # sideways reset happened
+  [ "$(git rev-parse HEAD)" = "$other_root" ] # sideways reset happened
 }
 
 @test "hug h back <diverged-branch>: proceeds (THE errexit-detection assertion) (#234)" {
@@ -2347,19 +2374,25 @@ EOF
   # regression of the capture idiom.
   create_test_repo_with_history
   git checkout -q -b advanced-branch
-  echo "adv" > advanced.txt; git add advanced.txt; git commit -q -m "branch advances"
+  echo "adv" > advanced.txt
+  git add advanced.txt
+  git commit -q -m "branch advances"
   git checkout -q -
-  echo "loc" > local-advance.txt; git add local-advance.txt; git commit -q -m "HEAD advances"
-  local target; target=$(git rev-parse advanced-branch)   # diverged from HEAD
+  echo "loc" > local-advance.txt
+  git add local-advance.txt
+  git commit -q -m "HEAD advances"
+  local target
+  target=$(git rev-parse advanced-branch) # diverged from HEAD
 
   run env HUG_FORCE=true hug h back advanced-branch
 
   assert_success
-  [ "$(git rev-parse HEAD)" = "$target" ]                 # sideways move, NOT a silent exit
+  [ "$(git rev-parse HEAD)" = "$target" ] # sideways move, NOT a silent exit
 }
 
 @test "hug h undo <garbage> at root: loud failure (#234 spot-check)" {
-  local test_repo; test_repo=$(create_test_repo)
+  local test_repo
+  test_repo=$(create_test_repo)
   cd "$test_repo"
   run env HUG_FORCE=true hug h undo nope-ref
   assert_failure
@@ -2367,7 +2400,8 @@ EOF
 }
 
 @test "hug h rollback <garbage> at root: loud failure (#234 spot-check)" {
-  local test_repo; test_repo=$(create_test_repo)
+  local test_repo
+  test_repo=$(create_test_repo)
   cd "$test_repo"
   run env HUG_FORCE=true hug h rollback nope-ref
   assert_failure
@@ -2380,10 +2414,15 @@ EOF
   # preview/reset — a silent non-zero exit here would regress the everyday shape.
   create_test_repo_with_history
   git checkout -q -b advanced-main
-  echo "adv" > advanced.txt; git add advanced.txt; git commit -q -m "main advances"
+  echo "adv" > advanced.txt
+  git add advanced.txt
+  git commit -q -m "main advances"
   git checkout -q -
-  echo "loc" > local-advance.txt; git add local-advance.txt; git commit -q -m "HEAD advances"
-  local target; target=$(git rev-parse advanced-main)
+  echo "loc" > local-advance.txt
+  git add local-advance.txt
+  git commit -q -m "HEAD advances"
+  local target
+  target=$(git rev-parse advanced-main)
 
   run env HUG_FORCE=true hug h undo advanced-main
 

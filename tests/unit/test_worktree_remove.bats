@@ -25,7 +25,7 @@ teardown() {
 
 @test "hug wtdel: shows interactive menu when no path provided" {
   cd "$TEST_REPO"
-  run bash -c "echo '' | git-wtdel"  # Cancel with empty input
+  run bash -c "echo '' | git-wtdel" # Cancel with empty input
 
   # Should show interactive menu with available worktrees and then cancel
   # Cancellation returns exit 1, which is expected behavior
@@ -159,7 +159,7 @@ teardown() {
   # Verify we have other worktrees available (hotfix-1)
   assert_worktree_exists "$HOTFIX_WT"
 
-  run bash -c "echo '' | git-wtdel"  # Press Enter to cancel
+  run bash -c "echo '' | git-wtdel" # Press Enter to cancel
 
   # Should show menu (if worktrees available) then cancel
   # Menu may not show if no removable worktrees, which is OK
@@ -171,12 +171,12 @@ teardown() {
   echo "dirty changes" > "$HOTFIX_WT/dirty.txt"
 
   cd "$TEST_REPO"
-  
+
   # Verify worktrees exist
   assert_worktree_exists "$FEATURE_WT"
   assert_worktree_exists "$HOTFIX_WT"
-  
-  run bash -c "echo '' | git-wtdel"  # Press Enter to cancel
+
+  run bash -c "echo '' | git-wtdel" # Press Enter to cancel
 
   # Should show cancellation (menu may or may not appear due to timing)
   assert_output --partial "Worktree removal cancelled"
@@ -206,7 +206,7 @@ teardown() {
   if gum_available; then
     gum() {
       if [[ "$1" == "filter" ]]; then
-        return 1  # Simulate ESC pressed
+        return 1 # Simulate ESC pressed
       fi
       command gum "$@"
     }
@@ -268,7 +268,7 @@ teardown() {
   assert_worktree_exists "$FEATURE_WT"
 
   # Unlock for teardown
-  git worktree unlock "$FEATURE_WT" 2>/dev/null || true
+  git worktree unlock "$FEATURE_WT" 2> /dev/null || true
 }
 
 @test "hug wtdel: error when not in git repository" {
@@ -383,7 +383,7 @@ teardown() {
 
   cd "$TEST_REPO"
   run git-wtdel -p "$FEATURE_WT" --force
-  
+
   assert_success
   assert_output --partial "will be permanently lost"
   assert_worktree_not_exists "$FEATURE_WT"
@@ -440,7 +440,7 @@ teardown() {
 @test "hug wtdel: batch removes clean worktrees even when some are dirty (with --force)" {
   # Make one worktree dirty
   echo "dirty" > "$FEATURE_WT/dirty.txt"
-  
+
   cd "$TEST_REPO"
   run git-wtdel -p "$FEATURE_WT" -p "$HOTFIX_WT" --force
 
@@ -710,7 +710,10 @@ teardown() {
 
 @test "hug wtdel: --dry-run accepts submodule worktree by path (-p) from meta-repo CWD" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   cd "$meta_repo"
@@ -725,7 +728,10 @@ teardown() {
 
 @test "hug wtdel: removes submodule worktree by path with --force from meta-repo CWD" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   cd "$meta_repo"
@@ -741,7 +747,10 @@ teardown() {
 
 @test "hug wtdel -B: deletes submodule worktree AND its (submodule-local) branch" {
   local meta_repo wt_path
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "sub-feat-x")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "sub-feat-x")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   # Pre-condition: branch exists in submodule's gitdir
@@ -756,8 +765,8 @@ teardown() {
   assert_worktree_not_exists "$wt_path"
 
   # Branch should be gone from submodule's gitdir
-  ! git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify refs/heads/sub-feat-x > /dev/null 2>&1 \
-    || fail "Branch 'sub-feat-x' should have been deleted from submodule gitdir"
+  ! git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify refs/heads/sub-feat-x > /dev/null 2>&1 ||
+    fail "Branch 'sub-feat-x' should have been deleted from submodule gitdir"
 
   cleanup_test_submodule_worktree "$meta_repo" "$wt_path"
 }
@@ -769,17 +778,20 @@ teardown() {
   # the submodule branch we're targeting, and verifies the meta-repo
   # branch survives.
   local meta_repo wt_path collision_branch="sub-feat-x"
-  { read -r meta_repo; read -r wt_path; } < <(create_test_submodule_worktree "$collision_branch")
+  {
+    read -r meta_repo
+    read -r wt_path
+  } < <(create_test_submodule_worktree "$collision_branch")
   [[ -n "$meta_repo" && -n "$wt_path" ]] || skip "submodule fixture setup failed"
 
   # Create a colliding branch in the meta-repo itself
-  ( cd "$meta_repo" && git branch "$collision_branch" )
+  (cd "$meta_repo" && git branch "$collision_branch")
 
   # Both branches now exist (in different gitdirs)
-  git --git-dir="$meta_repo/.git" rev-parse --verify "refs/heads/$collision_branch" > /dev/null \
-    || fail "fixture: meta-repo branch was not created"
-  git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify "refs/heads/$collision_branch" > /dev/null \
-    || fail "fixture: submodule branch missing"
+  git --git-dir="$meta_repo/.git" rev-parse --verify "refs/heads/$collision_branch" > /dev/null ||
+    fail "fixture: meta-repo branch was not created"
+  git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify "refs/heads/$collision_branch" > /dev/null ||
+    fail "fixture: submodule branch missing"
 
   cd "$meta_repo"
   run git-wtdel -p "$wt_path" -B --force
@@ -787,12 +799,12 @@ teardown() {
   assert_success
 
   # Submodule branch deleted
-  ! git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify "refs/heads/$collision_branch" > /dev/null 2>&1 \
-    || fail "Submodule branch '$collision_branch' should have been deleted"
+  ! git --git-dir="$meta_repo/.git/modules/sub" rev-parse --verify "refs/heads/$collision_branch" > /dev/null 2>&1 ||
+    fail "Submodule branch '$collision_branch' should have been deleted"
 
   # Meta-repo branch SURVIVES (this is the regression-guard assertion)
-  git --git-dir="$meta_repo/.git" rev-parse --verify "refs/heads/$collision_branch" > /dev/null \
-    || fail "Meta-repo branch '$collision_branch' was wrongly deleted — submodule isolation broken"
+  git --git-dir="$meta_repo/.git" rev-parse --verify "refs/heads/$collision_branch" > /dev/null ||
+    fail "Meta-repo branch '$collision_branch' was wrongly deleted — submodule isolation broken"
 
   cleanup_test_submodule_worktree "$meta_repo" "$wt_path"
 }
@@ -827,7 +839,7 @@ teardown() {
   _REAL_GIT=$(command -v git)
   _FAKE_DIR="$BATS_TEST_TMPDIR/git-fake-bin"
   mkdir -p "$_FAKE_DIR"
-  cat > "$_FAKE_DIR/git" <<WRAPPER
+  cat > "$_FAKE_DIR/git" << WRAPPER
 #!/usr/bin/env bash
 if [[ "\$*" == *"worktree remove"* ]]; then
   echo "fatal: test-injected refusal" >&2
@@ -863,9 +875,9 @@ WRAPPER
 
 @test "hug wtdel: prune is scoped — unrelated stale entries survive a removal" {
   cd "$TEST_REPO"
-  rm -rf "$FEATURE_WT"            # feature-1 becomes a stale entry
+  rm -rf "$FEATURE_WT" # feature-1 becomes a stale entry
 
-  run git-wtdel hotfix-1 --force  # remove an UNRELATED healthy worktree
+  run git-wtdel hotfix-1 --force # remove an UNRELATED healthy worktree
   assert_success
 
   # The old global prune would have erased feature-1's metadata here.
@@ -894,7 +906,7 @@ WRAPPER
 @test "hug wtdel: blocked classes exit 3" {
   cd "$TEST_REPO"
   echo dirty > "$FEATURE_WT/dirty.txt"
-  run git-wtdel feature-1            # dirty without -f
+  run git-wtdel feature-1 # dirty without -f
   assert_failure 3
   assert_output --partial "BLOCKED: uncommitted changes"
 }

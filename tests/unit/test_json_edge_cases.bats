@@ -74,7 +74,7 @@ validate_json() {
   [[ "$output" == *"double quotes"* ]] || fail "Expected 'double quotes' in output"
   [[ "$output" == *"backslashes"* ]] || fail "Expected 'backslashes' in output"
   # Verify it's valid when wrapped in JSON
-  echo "{\"test\":\"$output\"}" | jq . >/dev/null || fail "Output should be valid JSON when quoted"
+  echo "{\"test\":\"$output\"}" | jq . > /dev/null || fail "Output should be valid JSON when quoted"
 }
 
 @test "hug-json: to_json_array handles empty arrays" {

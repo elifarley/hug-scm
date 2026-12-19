@@ -30,8 +30,8 @@ teardown() {
   # Test filtering with current branch exclusion
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "true" "false" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "true" "false" ""
 
   # Should exclude "main" (current branch)
   [[ ${#filtered_branches[@]} -eq 3 ]]
@@ -51,8 +51,8 @@ teardown() {
   # Test filtering with backup branch exclusion
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "false" "true" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "false" "true" ""
 
   # Should exclude backup branches
   [[ ${#filtered_branches[@]} -eq 2 ]]
@@ -77,8 +77,8 @@ teardown() {
   # Test filtering with custom filter
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "false" "false" "feature_filter"
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "false" "false" "feature_filter"
 
   # Should only include feature branches
   [[ ${#filtered_branches[@]} -eq 2 ]]
@@ -97,8 +97,8 @@ teardown() {
   # Test filtering with empty input
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "true" "true" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "true" "true" ""
 
   # Should return empty arrays
   [[ ${#filtered_branches[@]} -eq 0 ]]
@@ -107,7 +107,7 @@ teardown() {
 
 @test "single_select_branch: returns success for valid selection" {
   setup_gum_mock
-  export HUG_TEST_GUM_SELECTION_INDEX=0  # Select first branch
+  export HUG_TEST_GUM_SELECTION_INDEX=0 # Select first branch
 
   # Test data
   local -a test_branches=("main" "feature-1" "feature-2")
@@ -123,7 +123,7 @@ teardown() {
   # Parameters: result_array current_branch max_len hashes dates branches tracks subjects placeholder
   # Note: Pass array NAMES as strings, not the arrays themselves
   single_select_branch result_branches "main" "20" \
-      test_hashes test_dates test_branches test_tracks test_subjects "test prompt" < <(echo "1")
+    test_hashes test_dates test_branches test_tracks test_subjects "test prompt" < <(echo "1")
 
   # Verify selection worked
   [[ ${#result_branches[@]} -eq 1 ]]
@@ -134,7 +134,7 @@ teardown() {
 
 @test "multi_select_branches: formats options correctly and handles selection" {
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT="1,3"  # Select first and third branches
+  export HUG_TEST_GUM_INPUT="1,3" # Select first and third branches
 
   # Test data
   local -a test_branches=("main" "feature-1" "feature-2")
@@ -145,7 +145,7 @@ teardown() {
   # Test multi-select with gum mock - simulate user entering "1,3"
   # We can't easily test the interactive function directly, but we can
   # test the functions it calls with mock data
-  declare -F multi_select_branches >/dev/null
+  declare -F multi_select_branches > /dev/null
 
   # Test that the function exists and is callable
   true
@@ -165,7 +165,7 @@ teardown() {
   # an immediate EOF by leaving it unset; if interactive input were reached,
   # the test-mode overrides in the library avoid a hang.
   export HUG_TEST_NUMBERED_SELECTION="1"
-  run select_branches >/dev/null 2>&1 || true
+  run select_branches > /dev/null 2>&1 || true
 
   # If we reached this assertion, the command returned and did not hang.
   # That is the key property this test is ensuring.
@@ -193,8 +193,8 @@ teardown() {
 
 @test "select_branches: integrates with compute_local_branch_details and gum selection" {
   setup_gum_mock
-  export HUG_TEST_GUM_SELECTION_INDEX=3  # Zero-based index for gum-mock
-  export HUG_QUIET=true  # Suppress gum_log to avoid any non-essential gum calls
+  export HUG_TEST_GUM_SELECTION_INDEX=3 # Zero-based index for gum-mock
+  export HUG_QUIET=true                 # Suppress gum_log to avoid any non-essential gum calls
 
   # This test exercises the full gum-based selection pipeline:
   #   compute_local_branch_details → filter_branches → single_select_branch
@@ -207,7 +207,7 @@ teardown() {
   # Mock branch metadata returned from compute_local_branch_details.
   compute_local_branch_details() {
     local -n _current_branch_ref=$1 _max_len_ref=$2 _hashes_ref=$3 \
-            _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
+      _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
 
     _current_branch_ref="main"
     _max_len_ref="20"
@@ -243,7 +243,7 @@ teardown() {
 
 @test "select_branches: handles gum cancellation gracefully (gum path)" {
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Configure gum-mock to simulate cancel
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Configure gum-mock to simulate cancel
 
   # This test focuses on the gum-based cancellation behavior:
   # when gum filter is cancelled, select_branches should surface a
@@ -252,12 +252,12 @@ teardown() {
 
   compute_local_branch_details() {
     local -n _current_branch_ref=$1 _max_len_ref=$2 _hashes_ref=$3 \
-            _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
+      _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
 
     _current_branch_ref="main"
     _max_len_ref="20"
     _branches_ref=("main" "feature-1" "feature-2" "feature-3" "feature-4"
-                   "feature-5" "feature-6" "feature-7" "feature-8" "feature-9")
+      "feature-5" "feature-6" "feature-7" "feature-8" "feature-9")
     _hashes_ref=(h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10)
     _tracks_ref=("[origin/main]" "" "" "" "" "" "" "" "" "" "")
     _subjects_ref=("Main" "F1" "F2" "F3" "F4" "F5" "F6" "F7" "F8" "F9" "F10")
@@ -287,7 +287,7 @@ teardown() {
 
   compute_local_branch_details() {
     local -n _current_branch_ref=$1 _max_len_ref=$2 _hashes_ref=$3 \
-            _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
+      _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
 
     _current_branch_ref="main"
     _max_len_ref="20"
@@ -335,8 +335,8 @@ teardown() {
   # Test filtering (no exclusions)
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "false" "false" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "false" "false" ""
 
   # Should maintain original order
   [[ ${#filtered_branches[@]} -eq 4 ]]
@@ -357,24 +357,24 @@ teardown() {
   # Test exclude current only
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "true" "false" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "true" "false" ""
   [[ ${#filtered_branches[@]} -eq 4 ]]
   # Should exclude "main" but include backup branches
 
   # Test exclude backup only
   filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "false" "true" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "false" "true" ""
   [[ ${#filtered_branches[@]} -eq 4 ]]
   # Should exclude "hug-backups/test" but include main
 
   # Test exclude both
   filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "true" "true" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "true" "true" ""
   [[ ${#filtered_branches[@]} -eq 3 ]]
   # Should exclude both "main" and "hug-backups/test"
 }
@@ -389,7 +389,7 @@ teardown() {
 
   # Create test data
   local -a test_branches=("main" "feature-1" "feature-2" "hug-backups/test")
-  local -a test_hashes=("abc123" "def456" "ghi789" "backup1");
+  local -a test_hashes=("abc123" "def456" "ghi789" "backup1")
   local -a test_subjects=("Initial" "Feature" "More work" "Backup")
   local -a test_tracks=("[origin/main]" "" "" "")
 
@@ -439,8 +439,8 @@ teardown() {
   # Perform filtering with SEPARATE output arrays (the correct way)
   local -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
   filter_branches test_branches test_hashes test_subjects test_tracks test_dates "main" \
-      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-      "true" "true" ""
+    filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+    "true" "true" ""
 
   # Verify input arrays are unchanged
   [[ ${#test_branches[@]} -eq ${#original_branches[@]} ]]
@@ -457,7 +457,7 @@ teardown() {
   done
 
   # Verify filtering worked correctly
-  [[ ${#filtered_branches[@]} -eq 2 ]]  # main + hug-backups/test-backup excluded
+  [[ ${#filtered_branches[@]} -eq 2 ]] # main + hug-backups/test-backup excluded
   [[ "${filtered_branches[0]}" == "feature-1" ]]
   [[ "${filtered_branches[1]}" == "feature-2" ]]
 }
@@ -480,12 +480,12 @@ teardown() {
     # Use SEPARATE output arrays to avoid the bug
     declare -a filtered_branches=() filtered_hashes=() filtered_subjects=() filtered_tracks=() filtered_dates=()
     filter_branches available_branches available_hashes available_subjects available_tracks available_dates "$available_current_branch" \
-        filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
-        "true" "true" ""
+      filtered_branches filtered_hashes filtered_subjects filtered_tracks filtered_dates \
+      "true" "true" ""
 
     # Step 3: Verify filtering worked without errors
     # The bug would cause "unbound variable" error at this point
-    [[ ${#filtered_branches[@]} -ge 0 ]]  # Should be 0 or more, never error
+    [[ ${#filtered_branches[@]} -ge 0 ]] # Should be 0 or more, never error
 
     # Verify arrays are properly synchronized
     [[ ${#filtered_branches[@]} -eq ${#filtered_hashes[@]} ]]
@@ -553,8 +553,8 @@ teardown() {
 
   # This should work regardless of the specific array names used
   filter_branches input_branches input_hashes input_subjects input_tracks input_dates "branch1" \
-      output_branches output_hashes output_subjects output_tracks output_dates \
-      "true" "false" ""
+    output_branches output_hashes output_subjects output_tracks output_dates \
+    "true" "false" ""
 
   # Verify it worked correctly
   [[ ${#output_branches[@]} -eq 2 ]]
@@ -621,7 +621,7 @@ teardown() {
 
   compute_local_branch_details() {
     local -n _current_branch_ref=$1 _max_len_ref=$2 _hashes_ref=$3 \
-            _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
+      _branches_ref=$4 _tracks_ref=$5 _subjects_ref=$6
     _current_branch_ref="main"
     _max_len_ref="20"
     _branches_ref=("main" "f1" "f2" "f3" "f4" "f5" "f6" "f7" "f8" "f9")

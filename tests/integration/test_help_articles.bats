@@ -245,15 +245,15 @@ teardown() {
   # ^-anchored (2-space indent): descriptions on OTHER lines mention these
   # names too (fetch's prose says "hug bpullr") — an unanchored grep would
   # capture two line numbers and wreck the arithmetic below.
-  bp="$(grep -n '^  hug bpull  ' <<<"$output" | cut -d: -f1)"
-  bpr="$(grep -n '^  hug bpullr ' <<<"$output" | cut -d: -f1)"
-  fe="$(grep -n '^  hug fetch ' <<<"$output" | cut -d: -f1)"
-  bpush_line="$(grep -n '^  hug bpush ' <<<"$output" | cut -d: -f1)"
+  bp="$(grep -n '^  hug bpull  ' <<< "$output" | cut -d: -f1)"
+  bpr="$(grep -n '^  hug bpullr ' <<< "$output" | cut -d: -f1)"
+  fe="$(grep -n '^  hug fetch ' <<< "$output" | cut -d: -f1)"
+  bpush_line="$(grep -n '^  hug bpush ' <<< "$output" | cut -d: -f1)"
   # All four present...
   [[ -n "$bp" && -n "$bpr" && -n "$fe" && -n "$bpush_line" ]]
   # ...and in ONE alphabetical run: the script row bpush sits between the
   # registry rows bpullr and fetch — no script-block-then-registry-block split.
-  (( bp < bpr && bpr < bpush_line && bpush_line < fe ))
+  ((bp < bpr && bpr < bpush_line && bpush_line < fe))
   # Kind markers explain why -h differs across the run.
   assert_output --partial "(git passthrough)"
   assert_output --partial "(git alias)"
@@ -327,7 +327,7 @@ teardown() {
   assert_success
   assert_output --partial "List worktrees filtered by exact branch names"
   local usage_blocks
-  usage_blocks="$(grep -c 'USAGE:' <<<"$output" || true)"
+  usage_blocks="$(grep -c 'USAGE:' <<< "$output" || true)"
   assert_equal "$usage_blocks" "1"
   # Listing still follows a script hit (unchanged legacy behavior).
   assert_output --partial "Commands starting with 'wtwp':"

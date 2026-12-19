@@ -105,7 +105,7 @@ strip_ansi() {
 
 @test "print_worktree_legend: includes Legend prefix on stderr under TTY" {
   # Force TTY-like conditions using script(1) to provide a pty
-  if ! command -v script >/dev/null 2>&1; then
+  if ! command -v script > /dev/null 2>&1; then
     skip "script command not available"
   fi
   run bash -c 'script -qc "source git-config/lib/hug-terminal; source git-config/lib/hug-git-worktree; print_worktree_legend" /dev/null 2>&1'

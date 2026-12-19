@@ -12,7 +12,7 @@ load '../../git-config/lib/hug-output'
   run gum_available
 
   # Assert
-  assert_success  # Should work with mock gum
+  assert_success # Should work with mock gum
 
   # Cleanup
   teardown_gum_mock
@@ -82,7 +82,7 @@ load '../../git-config/lib/hug-output'
   run gum_available
 
   # Assert
-  assert_success  # Should work with mock when HUG_DISABLE_GUM is not set
+  assert_success # Should work with mock when HUG_DISABLE_GUM is not set
 
   # Cleanup
   teardown_gum_mock
@@ -96,7 +96,7 @@ load '../../git-config/lib/hug-output'
   run gum_available
 
   # Assert
-  assert_success  # Should work with mock when HUG_DISABLE_GUM is false
+  assert_success # Should work with mock when HUG_DISABLE_GUM is false
 
   # Cleanup
   unset HUG_DISABLE_GUM
@@ -125,7 +125,7 @@ load '../../git-config/lib/hug-output'
   # Arrange - test mode bypasses TTY checks
   command() {
     if [[ "$1" == "-v" && "$2" == "gum" ]]; then
-      return 1  # gum not found
+      return 1 # gum not found
     fi
     builtin command "$@"
   }
@@ -135,7 +135,7 @@ load '../../git-config/lib/hug-output'
   run gum_available
 
   # Assert
-  assert_success  # Should succeed due to test mode
+  assert_success # Should succeed due to test mode
 }
 
 # Tests for new helper functions
@@ -187,7 +187,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_invoke_filter returns selection" {
   # Arrange
   local -a options=("option1" "option2" "option3")
-  
+
   # Mock gum filter
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -196,10 +196,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_invoke_filter options "Select option"
-  
+
   # Assert
   assert_success
   assert_output "option2"
@@ -208,7 +208,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_invoke_filter returns failure on cancel" {
   # Arrange
   local -a options=("option1" "option2")
-  
+
   # Mock gum filter to simulate cancel
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -216,10 +216,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_invoke_filter options "Select option"
-  
+
   # Assert
   assert_failure
 }
@@ -227,10 +227,10 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_invoke_filter returns failure for empty array" {
   # Arrange
   local -a options=()
-  
+
   # Act
   run gum_invoke_filter options "Select option"
-  
+
   # Assert
   assert_failure
 }
@@ -238,7 +238,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_invoke_filter supports multi-select with --no-limit" {
   # Arrange
   local -a options=("item1" "item2" "item3")
-  
+
   # Mock gum filter to return multiple selections
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -247,10 +247,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_invoke_filter options "Select items" --no-limit
-  
+
   # Assert
   assert_success
   assert_line --index 0 "item1"
@@ -260,7 +260,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index returns index of selected item" {
   # Arrange
   local -a test_options=("branch1 hash1" "branch2 hash2" "branch3 hash3")
-  
+
   # Mock gum filter to return second item
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -269,10 +269,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_options "Select branch"
-  
+
   # Assert
   assert_success
   assert_output "1"
@@ -281,7 +281,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index returns index via exact match" {
   # Arrange
   local -a test_formatted=("* main abc123 subject" "feature def456 message")
-  
+
   # Mock gum filter to return first item (with asterisk)
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -290,10 +290,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_formatted "Select branch"
-  
+
   # Assert
   assert_success
   assert_output "0"
@@ -302,7 +302,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index returns multiple indices with --no-limit" {
   # Arrange
   local -a test_options=("file1.txt" "file2.js" "file3.py")
-  
+
   # Mock gum filter to return multiple selections
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -311,10 +311,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_options "Select files" --no-limit
-  
+
   # Assert
   assert_success
   assert_line --index 0 "0"
@@ -324,7 +324,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index returns failure on cancel" {
   # Arrange
   local -a test_options=("item1" "item2")
-  
+
   # Mock gum filter to simulate cancel
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -332,10 +332,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_options "Select item"
-  
+
   # Assert
   assert_failure
 }
@@ -343,7 +343,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index handles arrow format via exact match" {
   # Arrange
   local -a test_formatted=("2024-11/01 → feature" "2024-11/02 → bugfix")
-  
+
   # Mock gum filter
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -352,10 +352,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_formatted "Select backup"
-  
+
   # Assert
   assert_success
   assert_output "1"
@@ -415,26 +415,26 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_log respects HUG_QUIET" {
   # Mock gum to not be available
   gum_available() { return 1; }
-  
+
   # Act with HUG_QUIET set
   export HUG_QUIET=T
   run gum_log "INFO" "test message"
-  
+
   # Assert - should produce no output when quiet
   assert_success
   assert_output ""
-  
+
   unset HUG_QUIET
 }
 
 @test "hug-gum: gum_log produces output when HUG_QUIET not set" {
   # Mock gum to not be available
   gum_available() { return 1; }
-  
+
   # Act without HUG_QUIET
   unset HUG_QUIET
   run gum_log "INFO" "test message"
-  
+
   # Assert - should produce output
   assert_success
   assert_output --partial "INFO: test message"
@@ -444,7 +444,7 @@ load '../../git-config/lib/hug-output'
 @test "hug-gum: gum_filter_by_index with ANSI colors in formatted options" {
   # Arrange - formatted options with ANSI codes
   local -a test_formatted=($'\x1b[33mbranch1\x1b[0m abc123' $'\x1b[33mbranch2\x1b[0m def456')
-  
+
   # Mock gum filter to return colored selection (ANSI preserved)
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -453,10 +453,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_formatted "Select branch"
-  
+
   # Assert
   assert_success
   assert_output "1"
@@ -466,14 +466,14 @@ load '../../git-config/lib/hug-output'
   # This test catches the real-world issue where gum strips ANSI codes from
   # its output, causing a mismatch with formatted_options that contain ANSI codes.
   # The fix normalizes both sides before comparing.
-  
+
   # Arrange - formatted options WITH ANSI codes (as passed to gum)
   local -a test_formatted=(
     $'branch-one \x1b[33mabc123\x1b[0m subject one'
     $'branch-two \x1b[33mdef456\x1b[0m subject two'
     $'\x1b[32m* \x1b[0mbranch-three \x1b[33mghi789\x1b[0m subject three'
   )
-  
+
   # Mock gum to return selection WITHOUT ANSI codes (stripped by gum)
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -483,10 +483,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_formatted "Select branch"
-  
+
   # Assert - should successfully match despite ANSI mismatch
   assert_success
   assert_output "1"
@@ -494,14 +494,14 @@ load '../../git-config/lib/hug-output'
 
 @test "hug-gum: gum_filter_by_index handles multi-select with ANSI stripping" {
   # Test multi-select where gum strips ANSI from all selections
-  
+
   # Arrange
   local -a test_formatted=(
     $'file1.txt \x1b[33mmodified\x1b[0m'
     $'file2.js \x1b[32madded\x1b[0m'
     $'file3.py \x1b[31mdeleted\x1b[0m'
   )
-  
+
   # Mock gum to return selections without ANSI codes
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -513,10 +513,10 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_formatted "Select files" --no-limit
-  
+
   # Assert - should find both matches
   assert_success
   assert_line --index 0 "0"
@@ -527,7 +527,7 @@ load '../../git-config/lib/hug-output'
   # Arrange
   local -a test_options=("item1" "item2")
   export HUG_QUIET=T
-  
+
   # Mock gum filter to simulate cancel
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -535,14 +535,14 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Act
   run gum_filter_by_index test_options "Select item"
-  
+
   # Assert
   assert_failure
-  assert_output ""  # No output when quiet
-  
+  assert_output "" # No output when quiet
+
   unset HUG_QUIET
 }
 
@@ -550,7 +550,7 @@ load '../../git-config/lib/hug-output'
   # Arrange
   local -a test_options=("item1" "item2")
   unset HUG_QUIET
-  
+
   # Mock gum filter to simulate cancel
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -558,14 +558,14 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Mock info to capture message
   info() { echo "INFO: $*" >&2; }
   export -f info
-  
+
   # Act
   run gum_filter_by_index test_options "Select item"
-  
+
   # Assert
   assert_failure
   assert_output --partial "No selection made."
@@ -575,7 +575,7 @@ load '../../git-config/lib/hug-output'
   # Arrange
   local -a test_options=("item1" "item2")
   unset HUG_QUIET
-  
+
   # Mock gum filter to return something that doesn't match
   gum() {
     if [[ "$1" == "filter" ]]; then
@@ -584,15 +584,15 @@ load '../../git-config/lib/hug-output'
     fi
     return 1
   }
-  
+
   # Mock warn to capture message
   warn() { echo "WARN: $*" >&2; }
   export -f warn
-  
+
   # Mock info for final message
   info() { echo "INFO: $*" >&2; }
   export -f info
-  
+
   # Act
   run gum_filter_by_index test_options "Select item"
 

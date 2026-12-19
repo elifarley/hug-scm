@@ -14,14 +14,14 @@ load '../../git-config/lib/hug-select-files'
 create_test_repo_for_selection() {
   local test_repo
   test_repo=$(create_test_repo)
-  
+
   (
     cd "$test_repo" || exit 1
-    
+
     # Create directory structure
     mkdir -p src/components
     mkdir -p docs
-    
+
     # Create and commit files
     echo "component" > src/components/App.js
     echo "util" > src/util.js
@@ -29,14 +29,14 @@ create_test_repo_for_selection() {
     echo "doc" > docs/README.md
     git add -A
     git commit -q -m "Initial structure"
-    
+
     # Make changes for testing
     echo "modified" >> src/components/App.js
     echo "staged" > src/staged.js
     git add src/staged.js
     echo "untracked" > src/untracked.js
   )
-  
+
   echo "$test_repo"
 }
 
@@ -59,7 +59,7 @@ teardown() {
 @test "hug-select-files: select_files_with_status requires gum" {
   # Mock gum_available to return false
   gum_available() { return 1; }
-  
+
   run select_files_with_status --unstaged
   assert_failure
   assert_output --partial "requires 'gum'"
@@ -69,10 +69,10 @@ teardown() {
   # We can't test the interactive part, but we can test that the function
   # receives the correct file list by checking list functions directly
   cd src
-  
+
   # Test unstaged files with --cwd
   mapfile -t files < <(list_unstaged_files --cwd)
-  
+
   # Should only see files from src/ and subdirs (not ../root.txt or ../docs/)
   [[ ${#files[@]} -gt 0 ]]
   [[ " ${files[*]} " =~ "components/App.js" ]]
@@ -82,10 +82,10 @@ teardown() {
 
 @test "hug-select-files: without --cwd shows all files from subdirectory" {
   cd src
-  
+
   # Test unstaged files without --cwd
   mapfile -t files < <(list_unstaged_files)
-  
+
   # Should see files from entire repo (with relative paths)
   [[ ${#files[@]} -gt 0 ]]
   [[ " ${files[*]} " =~ "components/App.js" ]]
@@ -95,7 +95,7 @@ teardown() {
 @test "hug-select-files: --staged flag collects staged files" {
   # Test that staged files are collected
   mapfile -t files < <(list_staged_files)
-  
+
   [[ ${#files[@]} -eq 1 ]]
   [[ " ${files[*]} " =~ "src/staged.js" ]]
 }
@@ -103,7 +103,7 @@ teardown() {
 @test "hug-select-files: --unstaged flag collects unstaged files" {
   # Test that unstaged files are collected
   mapfile -t files < <(list_unstaged_files)
-  
+
   [[ ${#files[@]} -ge 1 ]]
   [[ " ${files[*]} " =~ "src/components/App.js" ]]
 }
@@ -111,7 +111,7 @@ teardown() {
 @test "hug-select-files: --untracked flag collects untracked files" {
   # Test that untracked files are collected
   mapfile -t files < <(list_untracked_files)
-  
+
   [[ ${#files[@]} -ge 1 ]]
   [[ " ${files[*]} " =~ "src/untracked.js" ]]
 }
@@ -120,17 +120,17 @@ teardown() {
   # Test that status flag works
   local output
   output=$(list_staged_files --status)
-  
+
   # Should have status prefix (A for added)
   [[ "$output" =~ A.*src/staged.js ]]
 }
 
 @test "hug-select-files: files from subdirectory show relative paths with --cwd" {
   cd src/components
-  
+
   # Test with --cwd from nested directory
   mapfile -t files < <(list_unstaged_files --cwd)
-  
+
   # Should show App.js (not src/components/App.js or ../../src/components/App.js)
   [[ " ${files[*]} " =~ "App.js" ]]
   [[ ! " ${files[*]} " =~ "src/components/App.js" ]]
@@ -138,10 +138,10 @@ teardown() {
 
 @test "hug-select-files: directory with changes returns correct files with --cwd" {
   cd docs
-  
+
   # docs has README.md which was modified
   mapfile -t files < <(list_unstaged_files --cwd)
-  
+
   # Should have at least README.md
   [[ ${#files[@]} -ge 1 ]]
 }
@@ -149,7 +149,7 @@ teardown() {
 @test "hug-select-files: tracked files can be listed" {
   # Test list_tracked_files
   mapfile -t files < <(list_tracked_files)
-  
+
   # Should include committed files
   [[ ${#files[@]} -ge 4 ]]
   [[ " ${files[*]} " =~ "root.txt" ]]
@@ -159,9 +159,9 @@ teardown() {
 
 @test "hug-select-files: tracked files with --cwd shows only local files" {
   cd src
-  
+
   mapfile -t files < <(list_tracked_files --cwd)
-  
+
   # Should only see src/* files
   [[ " ${files[*]} " =~ "components/App.js" ]]
   [[ " ${files[*]} " =~ "util.js" ]]
@@ -171,26 +171,26 @@ teardown() {
 
 @test "hug-select-files: tracked files from subdirectory have correct relative paths" {
   cd src/components
-  
+
   # Simulate GIT_PREFIX being set (as git does when running git commands)
   export GIT_PREFIX="src/components/"
-  
+
   mapfile -t files < <(list_tracked_files --cwd)
-  
+
   # With --cwd, files should be relative to current directory, not prefixed with ../
   [[ " ${files[*]} " =~ "App.js" ]]
   [[ ! " ${files[*]} " =~ "../" ]]
-  
+
   # Test without --cwd - should list ALL files in repository
   mapfile -t all_files < <(list_tracked_files)
-  
+
   # Should include files from current directory without prefix
   local has_app_js=false
   for file in "${all_files[@]}"; do
     [[ "$file" == "App.js" ]] && has_app_js=true
   done
   [[ "$has_app_js" == true ]]
-  
+
   # Should include files from parent directories WITH ../ prefix
   local has_parent_files=false
   for file in "${all_files[@]}"; do
@@ -204,31 +204,31 @@ create_merge_conflict() {
   echo "base content" > conflict-file.txt
   git add conflict-file.txt
   git commit -q -m "Add base file"
-  
+
   # Create two branches with conflicting changes
   git checkout -q -b branch1
   echo "branch1 change" > conflict-file.txt
   git add conflict-file.txt
   git commit -q -m "Change on branch1"
-  
+
   git checkout -q main
   git checkout -q -b branch2
   echo "branch2 change" > conflict-file.txt
   git add conflict-file.txt
   git commit -q -m "Change on branch2"
-  
+
   # Try to merge, which will create a conflict
-  git merge --no-commit --no-ff branch1 2>/dev/null || true
+  git merge --no-commit --no-ff branch1 2> /dev/null || true
 }
 
 @test "hug-select-files: conflict files show U status in staged files" {
   # Create a merge conflict scenario
   create_merge_conflict
-  
+
   # Check that list_staged_files returns U status for conflict
   local output
   output=$(list_staged_files --status)
-  
+
   # Should show U status for the conflict file
   [[ "$output" =~ U.*conflict-file.txt ]]
 }
@@ -236,11 +236,11 @@ create_merge_conflict() {
 @test "hug-select-files: conflict files show U status in unstaged files" {
   # Create a merge conflict scenario
   create_merge_conflict
-  
+
   # Check that list_unstaged_files returns U status for conflict
   local output
   output=$(list_unstaged_files --status)
-  
+
   # Should show U status for the conflict file (may appear multiple times)
   [[ "$output" =~ U.*conflict-file.txt ]]
 }
@@ -253,7 +253,7 @@ create_merge_conflict() {
   # Test that list_files_with_status returns formatted output
   local output
   output=$(list_files_with_status --staged)
-  
+
   # Should have filename
   [[ "$output" =~ src/staged.js ]]
   # Should have status label (S: prefix or similar)
@@ -263,7 +263,7 @@ create_merge_conflict() {
 @test "list_files_with_status: returns formatted output with --unstaged" {
   local output
   output=$(list_files_with_status --unstaged)
-  
+
   # Should show unstaged modified file
   [[ "$output" =~ src/components/App.js ]]
   # Should have status label (U: prefix or similar)
@@ -273,7 +273,7 @@ create_merge_conflict() {
 @test "list_files_with_status: returns formatted output with --untracked" {
   local output
   output=$(list_files_with_status --untracked)
-  
+
   # Should show untracked file
   [[ "$output" =~ src/untracked.js ]]
   # Should have untracked label
@@ -283,7 +283,7 @@ create_merge_conflict() {
 @test "list_files_with_status: shows all types with multiple flags" {
   local output
   output=$(list_files_with_status --staged --unstaged --untracked)
-  
+
   # Should show all three types
   [[ "$output" =~ src/staged.js ]]
   [[ "$output" =~ src/components/App.js ]]
@@ -292,10 +292,10 @@ create_merge_conflict() {
 
 @test "list_files_with_status: respects --cwd flag" {
   cd src
-  
+
   local output
   output=$(list_files_with_status --unstaged --cwd)
-  
+
   # Should show files from current directory
   [[ "$output" =~ components/App.js ]]
   # Should not show files from parent
@@ -307,7 +307,7 @@ create_merge_conflict() {
   local clean_repo
   clean_repo=$(create_test_repo)
   cd "$clean_repo"
-  
+
   run list_files_with_status --staged --unstaged
   assert_failure
 }
@@ -315,7 +315,7 @@ create_merge_conflict() {
 @test "list_files_with_status: shows tracked files when no flags specified" {
   local output
   output=$(list_files_with_status)
-  
+
   # Should list tracked files without formatting
   [[ "$output" =~ root.txt ]]
   [[ "$output" =~ src/components/App.js ]]
@@ -328,10 +328,10 @@ create_merge_conflict() {
   echo "line2" >> src/components/App.js
   git add src/components/App.js
   echo "line3" >> src/components/App.js
-  
+
   local output
   output=$(list_files_with_status --staged --unstaged)
-  
+
   # Count occurrences of App.js - should appear only once
   local count
   count=$(echo "$output" | grep -c "App.js" || echo "0")
@@ -440,7 +440,7 @@ create_merge_conflict() {
   priority=$(get_status_priority "U:Del")
   [[ $priority -eq 70 ]]
   priority=$(get_status_priority "U:Cnflt")
-  [[ $priority -eq 90 ]]  # Conflicts are still 90
+  [[ $priority -eq 90 ]] # Conflicts are still 90
 
   # Untracked files have lower priority (60)
   priority=$(get_status_priority "untrcK")
@@ -708,7 +708,7 @@ create_merge_conflict() {
   # NOTE: use `run`, not `output=$(...)` — BATS test bodies run under set -e,
   # so a command-substitution assignment whose command exits 1 (no conflicts)
   # aborts the test before the assertions execute.
-  run list_files_with_status --conflicts 2>/dev/null
+  run list_files_with_status --conflicts 2> /dev/null
   [[ $status -eq 1 ]]
   [[ -z "$output" ]]
 }
@@ -741,7 +741,7 @@ create_merge_conflict() {
   echo "two" > 'a|b.txt'
   git add 'a|b.txt'
   git commit -q -m "Change on branch2"
-  git merge --no-commit --no-ff branch1 >/dev/null 2>&1 || true
+  git merge --no-commit --no-ff branch1 > /dev/null 2>&1 || true
 
   local output
   output=$(list_files_with_status --conflicts --suppress-status)
@@ -887,12 +887,12 @@ create_merge_conflict() {
 
 @test "count_files_with_status: clean error outside a git repo (parity with list_*_files)" {
   local nonrepo
-  nonrepo=$(mktemp -d)   # fresh, guaranteed non-repo (setup() cds into a repo; leave it)
+  nonrepo=$(mktemp -d) # fresh, guaranteed non-repo (setup() cds into a repo; leave it)
   cd "$nonrepo"
   run --separate-stderr count_files_with_status staged
   assert_failure
-  [[ -z "$output" ]]                                  # stdout clean: no leaked count (the old silent-0)
-  [[ "$stderr" == *"Not in a git repository"* ]]      # stderr carries the clean HUG message
+  [[ -z "$output" ]]                             # stdout clean: no leaked count (the old silent-0)
+  [[ "$stderr" == *"Not in a git repository"* ]] # stderr carries the clean HUG message
   rm -rf "$nonrepo"
 }
 
@@ -919,9 +919,9 @@ create_merge_conflict() {
 
   run --separate-stderr run_count_mode --json staged
   assert_failure
-  [[ "$status" -eq 2 ]]   # usage error: same exit family as unknown dash-tokens (F-001)
+  [[ "$status" -eq 2 ]] # usage error: same exit family as unknown dash-tokens (F-001)
   [[ "$stderr" == *"mutually exclusive"* ]]
-  [[ -z "$output" ]]   # no count printed on the mutex-violation path
+  [[ -z "$output" ]] # no count printed on the mutex-violation path
 }
 
 @test "count_files_with_status: conflicted counts unmerged files" {
@@ -938,7 +938,7 @@ create_merge_conflict() {
   git switch -q main
   echo "main" > c.txt
   git commit -q -am "main"
-  git merge --no-commit --no-ff side >/dev/null 2>&1 || true
+  git merge --no-commit --no-ff side > /dev/null 2>&1 || true
 
   [[ "$(count_files_with_status conflicted)" == "1" ]]
   [[ "$(count_files_with_status conflicted c.txt)" == "1" ]]
@@ -988,7 +988,7 @@ mock_gum() {
   gum_available() { return 0; }
   gum() {
     if [[ "${1:-}" != "filter" ]]; then
-      if command -v gum >/dev/null 2>&1 && command gum "$@"; then
+      if command -v gum > /dev/null 2>&1 && command gum "$@"; then
         return 0
       fi
       # Mirror gum_log's fallback branch: "<prefix> <message>" to stderr,

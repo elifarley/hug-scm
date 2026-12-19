@@ -33,7 +33,7 @@ teardown() {
 @test "resolve_backup_name: performs no git writes" {
   local before
   before=$(get_backup_branches | wc -l)
-  resolve_backup_name HEAD main >/dev/null
+  resolve_backup_name HEAD main > /dev/null
   local after
   after=$(get_backup_branches | wc -l)
   [[ "$before" -eq "$after" ]]

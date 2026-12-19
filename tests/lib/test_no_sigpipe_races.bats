@@ -47,7 +47,7 @@ scan_sigpipe_races() {
   # We use an array so that globbing is safe even with spaces in paths.
   local -a files=()
   while IFS= read -r -d '' f; do
-    files+=( "$f" )
+    files+=("$f")
   done < <(find "$dir" -maxdepth 1 -type f -print0 | sort -z)
 
   local file
@@ -55,24 +55,24 @@ scan_sigpipe_races() {
     # Read the entire file into an array of original lines.
     local -a lines=()
     while IFS= read -r line || [[ -n "$line" ]]; do
-      lines+=( "$line" )
+      lines+=("$line")
     done < "$file"
 
     local total_lines=${#lines[@]}
     local i=0
 
-    while (( i < total_lines )); do
+    while ((i < total_lines)); do
       local logical_line="${lines[$i]}"
-      local start_idx=$i   # remember first physical line of this logical line
+      local start_idx=$i # remember first physical line of this logical line
 
       # --- Join backslash-continuations ---
       # If the current line ends with '\', the next line continues it.
-      while [[ "$logical_line" =~ \\$ ]] && (( i + 1 < total_lines )); do
-        logical_line="${logical_line%\\} ${lines[$((i+1))]}"
-        (( i++ )) || true
+      while [[ "$logical_line" =~ \\$ ]] && ((i + 1 < total_lines)); do
+        logical_line="${logical_line%\\} ${lines[$((i + 1))]}"
+        ((i++)) || true
       done
 
-      local end_idx=$i  # last physical line of this logical line
+      local end_idx=$i # last physical line of this logical line
 
       # --- Skip full-line comments ---
       # A logical line that starts with optional whitespace then '#' is a
@@ -80,7 +80,7 @@ scan_sigpipe_races() {
       # This is critical: hug-git-worktree:401-406 has a WHY comment with
       # example pipe patterns that must NOT be flagged.
       if [[ "$logical_line" =~ ^[[:space:]]*# ]]; then
-        (( i++ )) || true
+        ((i++)) || true
         continue
       fi
 
@@ -155,12 +155,12 @@ scan_sigpipe_races() {
         # --- Check for annotation in preceding 3 physical lines ---
         # We look at the original (non-joined) lines before start_idx.
         local annotated=false
-        local check_start=$(( start_idx - 1 ))   # line just before
-        local check_end=$(( start_idx - 3 ))      # 3 lines before (inclusive)
-        (( check_end < 0 )) && check_end=0
+        local check_start=$((start_idx - 1)) # line just before
+        local check_end=$((start_idx - 3))   # 3 lines before (inclusive)
+        ((check_end < 0)) && check_end=0
 
         local j
-        for (( j = check_start; j >= check_end; j-- )); do
+        for ((j = check_start; j >= check_end; j--)); do
           if [[ "${lines[$j]}" =~ '# SIGPIPE-safe:' ]]; then
             annotated=true
             break
@@ -170,18 +170,17 @@ scan_sigpipe_races() {
         if ! $annotated; then
           # Report violation: use 1-based line number for human readability.
           local relpath="${file#$BATS_TEST_DIRNAME/../../}"
-          printf '%s:%d: %s  →  %s\n' "$relpath" "$(( start_idx + 1 ))" "$match_text" "${logical_line#"${logical_line%%[![:space:]]*}"}"
-          (( violations++ )) || true
+          printf '%s:%d: %s  →  %s\n' "$relpath" "$((start_idx + 1))" "$match_text" "${logical_line#"${logical_line%%[![:space:]]*}"}"
+          ((violations++)) || true
         fi
       fi
 
-      (( i++ )) || true
+      ((i++)) || true
     done
   done
 
-  (( violations == 0 ))
+  ((violations == 0))
 }
-
 
 ################################################################################
 # Test: no unannotated SIGPIPE-race pipe patterns in lib/
@@ -194,7 +193,6 @@ scan_sigpipe_races() {
   fi
   assert_success
 }
-
 
 ################################################################################
 # Test: no unannotated SIGPIPE-race pipe patterns in bin/

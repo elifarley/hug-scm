@@ -24,7 +24,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   run has_untracked_or_pending_changes
   assert_failure
 }
@@ -34,7 +34,7 @@ teardown() {
   git add file.txt
   git commit -q -m "test commit"
   echo "modified" >> file.txt
-  
+
   run has_untracked_or_pending_changes
   assert_success
 }
@@ -45,7 +45,7 @@ teardown() {
   git commit -q -m "test commit"
   echo "modified" >> file.txt
   git add file.txt
-  
+
   run has_untracked_or_pending_changes
   assert_success
 }
@@ -55,7 +55,7 @@ teardown() {
   git add file.txt
   git commit -q -m "test commit"
   echo "untracked" > untracked.txt
-  
+
   run has_untracked_or_pending_changes
   assert_success
 }
@@ -68,7 +68,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   run has_staged_changes
   assert_failure
 }
@@ -79,7 +79,7 @@ teardown() {
   git commit -q -m "test commit"
   echo "modified" >> file.txt
   git add file.txt
-  
+
   run has_staged_changes
   assert_success
 }
@@ -92,7 +92,7 @@ teardown() {
   echo "test" > file.txt
   git add file.txt
   git commit -q -m "test commit"
-  
+
   run has_unstaged_changes
   assert_failure
 }
@@ -102,7 +102,7 @@ teardown() {
   git add file.txt
   git commit -q -m "test commit"
   echo "modified" >> file.txt
-  
+
   run has_unstaged_changes
   assert_success
 }
@@ -117,7 +117,7 @@ teardown() {
   git commit -q -m "test commit"
   echo "modified" >> file.txt
   git add file.txt
-  
+
   run is_binary_staged file.txt
   assert_failure
 }
@@ -190,7 +190,7 @@ teardown() {
   git commit -q -m "test commit"
 
   run get_dirty_files
-  assert_success                 # MUST be 0 even when empty
+  assert_success # MUST be 0 even when empty
   assert_output ""
 }
 
@@ -201,7 +201,7 @@ teardown() {
 
   local -a dirty=()
   mapfile -t dirty < <(get_dirty_files)
-  [ "${#dirty[@]}" -eq 0 ]       # not 1
+  [ "${#dirty[@]}" -eq 0 ] # not 1
 }
 
 @test "get_dirty_files: lists unstaged-dirty file" {
@@ -233,18 +233,19 @@ teardown() {
   git commit -q -m "test commit"
   echo "staged" >> file.txt
   git add file.txt
-  echo "unstaged" >> file.txt    # now dirty in BOTH index and worktree
+  echo "unstaged" >> file.txt # now dirty in BOTH index and worktree
 
   run get_dirty_files
   assert_success
-  assert_output "file.txt"       # one line, not two
+  assert_output "file.txt" # one line, not two
 }
 
 @test "get_dirty_files: scoped form reports only the named dirty file" {
-  echo "a" > a.txt; echo "b" > b.txt
+  echo "a" > a.txt
+  echo "b" > b.txt
   git add a.txt b.txt
   git commit -q -m "init"
-  echo "x" >> a.txt              # only a.txt dirty
+  echo "x" >> a.txt # only a.txt dirty
 
   run get_dirty_files a.txt b.txt
   assert_success
@@ -252,11 +253,13 @@ teardown() {
 }
 
 @test "get_dirty_files: no-arg whole-tree matches porcelain dirty set" {
-  echo "a" > a.txt; echo "b" > b.txt
+  echo "a" > a.txt
+  echo "b" > b.txt
   git add a.txt b.txt
   git commit -q -m "init"
-  echo "x" >> a.txt              # unstaged
-  echo "y" >> b.txt; git add b.txt   # staged
+  echo "x" >> a.txt # unstaged
+  echo "y" >> b.txt
+  git add b.txt # staged
 
   run get_dirty_files
   assert_success
@@ -269,14 +272,18 @@ b.txt"
 ################################################################################
 
 @test "get_untracked_files: clean repo (no untracked) returns 0 and prints nothing" {
-  echo "test" > file.txt; git add file.txt; git commit -q -m "c"
+  echo "test" > file.txt
+  git add file.txt
+  git commit -q -m "c"
   run get_untracked_files
   assert_success
   assert_output ""
 }
 
 @test "get_untracked_files: lists an untracked file" {
-  echo "test" > file.txt; git add file.txt; git commit -q -m "c"
+  echo "test" > file.txt
+  git add file.txt
+  git commit -q -m "c"
   echo "u" > untracked.txt
   run get_untracked_files
   assert_success
@@ -284,9 +291,13 @@ b.txt"
 }
 
 @test "get_untracked_files: scoped form lists only the named untracked file" {
-  echo "a" > a.txt; echo "b" > b.txt; git add a.txt b.txt; git commit -q -m "c"
-  echo "u" > u1.txt; echo "v" > u2.txt
-  run get_untracked_files u1.txt a.txt   # a.txt is tracked, u1.txt untracked
+  echo "a" > a.txt
+  echo "b" > b.txt
+  git add a.txt b.txt
+  git commit -q -m "c"
+  echo "u" > u1.txt
+  echo "v" > u2.txt
+  run get_untracked_files u1.txt a.txt # a.txt is tracked, u1.txt untracked
   assert_success
   assert_output "u1.txt"
 }
@@ -301,7 +312,7 @@ b.txt"
   assert_failure
   assert_output --partial "Cannot proceed because some affected files have uncommitted changes."
   assert_output --partial "a.txt"
-  assert_output --partial "hug w wipe-all"   # #208 byte-lock: wipe, not discard
+  assert_output --partial "hug w wipe-all" # #208 byte-lock: wipe, not discard
 }
 
 @test "check_files_clean: passes when the named files are clean" {
@@ -317,7 +328,7 @@ b.txt"
   echo "a" > a.txt
   git add a.txt
   git commit -q -m "init"
-  echo "x" >> a.txt              # unstaged only
+  echo "x" >> a.txt # unstaged only
 
   run check_file_unstaged a.txt
   assert_failure
@@ -340,8 +351,11 @@ b.txt"
 # a broader status check, this test would catch the semantic drift — and that drift is
 # exactly what would justify changing the remediation from 'discard' to 'wipe'.
 @test "check_file_unstaged: passes when the file is staged-only (no unstaged delta)" {
-  echo "a" > a.txt; git add a.txt; git commit -q -m "init"
-  echo "x" >> a.txt; git add a.txt          # fully staged, no working-tree delta
+  echo "a" > a.txt
+  git add a.txt
+  git commit -q -m "init"
+  echo "x" >> a.txt
+  git add a.txt # fully staged, no working-tree delta
 
   run check_file_unstaged a.txt
   assert_success

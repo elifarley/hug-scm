@@ -537,11 +537,16 @@ _publish_stage() { # $1=path $2=stage
   # The stage token is followed by a TAB before the path, so the field split
   # must treat both spaces and tabs as delimiters.
   mode=$(git ls-files -u -s -- "$path" | while IFS=$' \t' read -r m o s rest; do
-    if [[ "$s" == "$stage" ]]; then printf '%s\n' "$m"; break; fi
+    if [[ "$s" == "$stage" ]]; then
+      printf '%s\n' "$m"
+      break
+    fi
   done)
   git cat-file blob "$oid" > "$path"
-  { printf '0 %0*d\t%s\0' 40 0 "$path"
-    printf '%s %s 0\t%s\0' "$mode" "$oid" "$path"; } > "$BATS_TEST_TMPDIR/matrix-packet"
+  {
+    printf '0 %0*d\t%s\0' 40 0 "$path"
+    printf '%s %s 0\t%s\0' "$mode" "$oid" "$path"
+  } > "$BATS_TEST_TMPDIR/matrix-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
 }
 
@@ -647,8 +652,8 @@ _setup_git_shim() { # $1 = subcommand to target (checkout | update-index)
   # path embeds newlines, so record slicing must use fixed-string counts —
   # the mode/oid/stage prefix of the executable stage 3 appears exactly once
   # (stages 1 and 2 carry different blobs).
-  [[ "$(GIT_LITERAL_PATHSPECS=1 git ls-files -u -s -z -- "$fn" | tr -d '\0' \
-    | grep -cF "100755 $oid3 3"$'\t')" -eq 1 ]]
+  [[ "$(GIT_LITERAL_PATHSPECS=1 git ls-files -u -s -z -- "$fn" | tr -d '\0' |
+    grep -cF "100755 $oid3 3"$'\t')" -eq 1 ]]
   note_before=$(GIT_LITERAL_PATHSPECS=1 git ls-files -s staged-note.txt)
 
   # Continuation REFUSES, deterministically: the stage-0 entry was written
@@ -668,8 +673,8 @@ _setup_git_shim() { # $1 = subcommand to target (checkout | update-index)
 
   # Stage 0 preserves the chosen mode and OID; the unrelated entry survives;
   # HEAD and the sequencer stay at the same stop.
-  [[ "$(GIT_LITERAL_PATHSPECS=1 git ls-files -s -z -- "$fn" | tr -d '\0' \
-    | grep -cF "100755 $oid3 0"$'\t')" -eq 1 ]]
+  [[ "$(GIT_LITERAL_PATHSPECS=1 git ls-files -s -z -- "$fn" | tr -d '\0' |
+    grep -cF "100755 $oid3 0"$'\t')" -eq 1 ]]
   [[ "$(GIT_LITERAL_PATHSPECS=1 git ls-files -s staged-note.txt)" == "$note_before" ]]
   [[ "$(cat "$(git rev-parse --git-path rebase-merge)/msgnum")" == "$step_before" ]]
   [[ "$(cat "$(git rev-parse --git-path rebase-merge)/stopped-sha")" == "$stopped_before" ]]
@@ -819,9 +824,11 @@ _two_paused_repo() { # $1=root $2=stage-3 payload
   base_lk=0123456789012345678901234567890123456789
   main_lk=fedcba9876543210fedcba9876543210fedcba98
   topic_lk=deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
-  { printf '160000 %s 1\tsm\0' "$base_lk"
+  {
+    printf '160000 %s 1\tsm\0' "$base_lk"
     printf '160000 %s 2\tsm\0' "$main_lk"
-    printf '160000 %s 3\tsm\0' "$topic_lk"; } > "$BATS_TEST_TMPDIR/gitlink-packet"
+    printf '160000 %s 3\tsm\0' "$topic_lk"
+  } > "$BATS_TEST_TMPDIR/gitlink-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/gitlink-packet"
   [[ -n "$(git ls-files -u -s -- sm)" ]]
 
@@ -920,8 +927,10 @@ _fixture_two_file_stop() {
   # disk), injected through the real sequencer state's index.
   local blob
   blob=$(printf 'obstacle-ancestor\n' | git hash-object --stdin)
-  { printf '0 %0*d\t%s\0' 40 0 name
-    printf '100644 %s 0\t%s\0' "$blob" name; } > "$BATS_TEST_TMPDIR/matrix-packet"
+  {
+    printf '0 %0*d\t%s\0' 40 0 name
+    printf '100644 %s 0\t%s\0' "$blob" name
+  } > "$BATS_TEST_TMPDIR/matrix-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
 
   local stages_before head_before
@@ -968,8 +977,10 @@ _fixture_two_file_stop() {
   # disk — the worktree cannot hold both name and name/child).
   local blob
   blob=$(printf 'obstacle-descendant\n' | git hash-object --stdin)
-  { printf '0 %0*d\t%s\0' 40 0 name/child
-    printf '100644 %s 0\t%s\0' "$blob" name/child; } > "$BATS_TEST_TMPDIR/matrix-packet"
+  {
+    printf '0 %0*d\t%s\0' 40 0 name/child
+    printf '100644 %s 0\t%s\0' "$blob" name/child
+  } > "$BATS_TEST_TMPDIR/matrix-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
 
   local stages_before head_before
@@ -1080,8 +1091,10 @@ _fixture_two_file_stop() {
   # (-w so the blob object exists and plain `git diff` stays usable.)
   local blob
   blob=$(printf 'obstacle-ancestor\n' | git hash-object -w --stdin)
-  { printf '0 %0*d\t%s\0' 40 0 name
-    printf '100644 %s 0\t%s\0' "$blob" name; } > "$BATS_TEST_TMPDIR/matrix-packet"
+  {
+    printf '0 %0*d\t%s\0' 40 0 name
+    printf '100644 %s 0\t%s\0' "$blob" name
+  } > "$BATS_TEST_TMPDIR/matrix-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
   [[ "$(git diff --name-only --diff-filter=U)" == "name/child" ]]
 
@@ -1257,7 +1270,7 @@ _fixture_two_file_stop() {
   _pause_on_first
   local manual_blob
   manual_blob=$(printf 'hook-manual\n' | git hash-object --stdin)
-  _install_hook post-checkout <<HOOK
+  _install_hook post-checkout << HOOK
 #!/bin/sh
 if [ "\$3" = "0" ]; then
   printf 'hook-manual\n' > first.txt
@@ -1290,7 +1303,7 @@ HOOK
 @test "matrix/hook: a hook rewriting the selected file fails continuation at the same step" {
   _fixture_std_history
   _pause_on_first
-  _install_hook post-checkout <<HOOK
+  _install_hook post-checkout << HOOK
 #!/bin/sh
 if [ "\$3" = "0" ]; then
   printf 'hook-marker\n' > first.txt
@@ -1322,7 +1335,7 @@ HOOK
   _pause_on_first
   local decoy
   decoy=$(git commit-tree HEAD^{tree} -p HEAD^ -m 'hook decoy')
-  _install_hook post-checkout <<HOOK
+  _install_hook post-checkout << HOOK
 #!/bin/sh
 if [ "\$3" = "0" ]; then
   git update-ref HEAD "\$RBC_DECOY"
@@ -2031,9 +2044,11 @@ _fixture_stash_conflict() {
   # on the unchanged path unrelated.txt with the base blob at stages 1-3.
   local base_blob
   base_blob=$(git rev-parse "$(git rev-parse REBASE_HEAD):unrelated.txt")
-  { printf '100644 %s 1\t%s\0' "$base_blob" unrelated.txt
+  {
+    printf '100644 %s 1\t%s\0' "$base_blob" unrelated.txt
     printf '100644 %s 2\t%s\0' "$base_blob" unrelated.txt
-    printf '100644 %s 3\t%s\0' "$base_blob" unrelated.txt; } > "$BATS_TEST_TMPDIR/matrix-packet"
+    printf '100644 %s 3\t%s\0' "$base_blob" unrelated.txt
+  } > "$BATS_TEST_TMPDIR/matrix-packet"
   git update-index -z --index-info < "$BATS_TEST_TMPDIR/matrix-packet"
 
   run hug rbc-current -f
@@ -2712,8 +2727,8 @@ _fixture_recreated_merge() {
   assert_output --partial "--force"
   assert_output --partial "script authorization"
   # Flag documentation required by the plan.
-  assert_output --partial "the same index stage" # --all repeats an index stage
-  assert_output --partial "Preview the CURRENT stop" # --dry-run is a current-stop preview
+  assert_output --partial "the same index stage"       # --all repeats an index stage
+  assert_output --partial "Preview the CURRENT stop"   # --dry-run is a current-stop preview
   assert_output --partial "Suppress ordinary progress" # --quiet
   run git-rbc-current --search-meta
   assert_success

@@ -29,7 +29,7 @@ _setup_merge_fixture() {
   git add "$b.txt"
   git commit -qm "$b change"
   git checkout -q main
-  git merge -q --no-ff "$b" -m "Merge $b" >/dev/null 2>&1
+  git merge -q --no-ff "$b" -m "Merge $b" > /dev/null 2>&1
 }
 
 # -----------------------------------------------------------------------------
@@ -309,12 +309,12 @@ _setup_merge_fixture() {
 
 @test "hug sh: handles merge commit" {
   # Create a branch and merge it
-  git checkout -b feature-branch HEAD~1 2>/dev/null
+  git checkout -b feature-branch HEAD~1 2> /dev/null
   echo "branch content" > branch.txt
   git add branch.txt
   git commit -q -m "Branch commit"
-  git checkout - 2>/dev/null
-  git merge --no-ff feature-branch -m "Merge feature" >/dev/null 2>&1
+  git checkout - 2> /dev/null
+  git merge --no-ff feature-branch -m "Merge feature" > /dev/null 2>&1
 
   run hug sh HEAD
   assert_success
@@ -323,12 +323,12 @@ _setup_merge_fixture() {
 
 @test "hug shp: handles merge commit" {
   # Create a branch and merge it
-  git checkout -b feature-branch HEAD~1 2>/dev/null
+  git checkout -b feature-branch HEAD~1 2> /dev/null
   echo "branch content" > branch2.txt
   git add branch2.txt
   git commit -q -m "Branch commit 2"
-  git checkout - 2>/dev/null
-  git merge --no-ff feature-branch -m "Merge feature 2" >/dev/null 2>&1
+  git checkout - 2> /dev/null
+  git merge --no-ff feature-branch -m "Merge feature 2" > /dev/null 2>&1
 
   run hug shp HEAD
   assert_success
@@ -731,7 +731,7 @@ _setup_merge_fixture() {
   printf 'a\nside\n' > c.txt && git commit -qam side-edit
   git checkout -q main
   printf 'a\nmain\n' > c.txt && git commit -qam main-edit
-  git merge --no-ff dirty-side >/dev/null 2>&1 || true # conflict expected
+  git merge --no-ff dirty-side > /dev/null 2>&1 || true # conflict expected
   printf 'a\nresolved\n' > c.txt && git add c.txt && git commit -qm resolved
   # FAIL-LOUD guard: the || true above swallows ANY merge failure, and a
   # single-parent HEAD would pass both assertions below vacuously. Pin that
@@ -1050,7 +1050,7 @@ _setup_merge_fixture() {
   run hug shc -n '@{u}'
   assert_failure 128
   assert_output --partial 'fatal'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc: orphan repo — explicit ref works, HEAD-derived forms branded" {
@@ -1061,13 +1061,13 @@ _setup_merge_fixture() {
   echo x > f.txt && git add -A && git commit -qm c1
   git branch -m master
   git switch --orphan fresh
-  run hug shc master        # explicit ref: keeps working (probe-backed contract)
+  run hug shc master # explicit ref: keeps working (probe-backed contract)
   assert_success
   assert_output --partial 'f.txt'
-  run hug shc               # HEAD-derived: branded, not a raw fatal
+  run hug shc # HEAD-derived: branded, not a raw fatal
   assert_failure 1
   assert_output --partial 'no commits yet (unborn HEAD)'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc: orphan repo — origin/HEAD keeps working (rescue: resolvable refs proceed)" {
@@ -1103,7 +1103,7 @@ _setup_merge_fixture() {
   assert_success
   assert_output --partial 'remote-file.txt'
   refute_output --partial 'no commits yet'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc: unborn repo — FETCH_HEAD keeps working after a fetch (rescue)" {
@@ -1128,7 +1128,7 @@ _setup_merge_fixture() {
   run hug shc FETCH_HEAD
   assert_success
   assert_output --partial 'fetched-file.txt'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc: orphan repo — valid HEAD-containing RANGE with resolving endpoints works (endpoint verification)" {
@@ -1163,13 +1163,13 @@ _setup_merge_fixture() {
   # command's REAL exit code (the ! only inverts run's pass criterion), so the
   # companion assert is assert_failure — it bites if the fixture ever has a
   # born HEAD.
-  run ! git rev-parse --verify -q HEAD   # HEAD must be unborn — the guard arm must fire
+  run ! git rev-parse --verify -q HEAD # HEAD must be unborn — the guard arm must fire
   assert_failure
   run hug shc 'A-HEAD..master'
   assert_success
   assert_output --partial 'file-b.txt'
   refute_output --partial 'no commits yet'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc: unborn repo — HEAD-dependent range stays branded (endpoint verification)" {
@@ -1185,7 +1185,7 @@ _setup_merge_fixture() {
   assert_failure 1
   refute_output --partial 'fatal:'
   assert_output --partial 'no commits yet (unborn HEAD)'
-  cd - >/dev/null
+  cd - > /dev/null
 }
 
 @test "hug shc stats: rename collapses on single-commit branch; range unchanged at default config" {
@@ -1193,10 +1193,10 @@ _setup_merge_fixture() {
   git mv old.txt new.txt && git commit -qm rename
   run hug shc HEAD
   assert_success
-  assert_output --partial 'old.txt => new.txt'    # single branch: collapsed (delta)
+  assert_output --partial 'old.txt => new.txt' # single branch: collapsed (delta)
   run hug shc 'HEAD~1..HEAD'
   assert_success
-  assert_output --partial 'old.txt => new.txt'    # range: already collapsed today (no delta)
+  assert_output --partial 'old.txt => new.txt' # range: already collapsed today (no delta)
 }
 
 @test "hug shc stats: non-ASCII path prints raw (registered delta, byte oracle)" {

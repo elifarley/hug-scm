@@ -81,7 +81,7 @@ teardown() {
   assert_valid_json
   # Should have at least 3 branches (main, feature1, feature2)
   assert_json_array_length ".branches" 3
-  
+
   # Check all branch names exist
   local main_exists=$(echo "$output" | jq '[.branches[] | select(.name == "main")] | length')
   [[ "$main_exists" -eq 1 ]] || fail "Expected main branch"
@@ -117,10 +117,10 @@ teardown() {
 
   # Assert
   assert_success
-  refute_output --partial $'\e['  # No ANSI escape codes
+  refute_output --partial $'\e[' # No ANSI escape codes
 
   # Validate JSON
-  echo "$output" | jq . >/dev/null
+  echo "$output" | jq . > /dev/null
   assert_success "JSON should be clean without ANSI codes"
 }
 
@@ -161,7 +161,7 @@ teardown() {
   [ "$branch_type" = '"array"' ]
 
   # Validate JSON
-  echo "$output" | jq . >/dev/null
+  echo "$output" | jq . > /dev/null
   assert_success "Output should be valid JSON"
 }
 
@@ -182,10 +182,10 @@ teardown() {
   assert_valid_json
   # Should have at least 3 branches (main, feature1, feature2)
   assert_json_array_length ".branches" 3
-  
+
   # Ensure branches field is an array type
   assert_json_type ".branches" "array"
-  
+
   # Check all branch names exist
   local main_exists=$(echo "$output" | jq '[.branches[] | select(.name == "main")] | length')
   [[ "$main_exists" -eq 1 ]] || fail "Expected main branch"

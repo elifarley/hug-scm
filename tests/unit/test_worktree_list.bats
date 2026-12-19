@@ -194,7 +194,7 @@ teardown() {
   assert_output --partial "main"
   assert_output --partial "feature-1"
   assert_output --partial "hotfix-1"
-  assert_output --partial "("  # Should show commit in parentheses
+  assert_output --partial "(" # Should show commit in parentheses
 }
 
 @test "hug wtl: highlights current worktree with * indicator" {
@@ -294,7 +294,7 @@ teardown() {
   assert_output --partial "main"
   assert_output --partial "feature-1"
   assert_output --partial "hotfix-1"
-  assert_output --partial "Status:"  # Should show status details
+  assert_output --partial "Status:" # Should show status details
 }
 
 @test "hug wtll: shows commit subjects for worktrees" {
@@ -590,7 +590,7 @@ teardown() {
   cd "$TEST_REPO"
   run git-wtl -b Feature-1
 
-  assert_failure  # Should not match "feature-1"
+  assert_failure # Should not match "feature-1"
 }
 
 @test "hug wtl: -b branch with JSON output" {
@@ -681,7 +681,7 @@ teardown() {
   cd "$TEST_REPO"
   local tmpfile
   tmpfile=$(mktemp)
-  git-wtl > "$tmpfile" 2>/dev/null
+  git-wtl > "$tmpfile" 2> /dev/null
   # Check no ANSI escape sequences (hug-terminal strips colors in non-TTY)
   if grep -qP '\x1b\[' "$tmpfile"; then
     rm -f "$tmpfile"
@@ -816,8 +816,8 @@ teardown() {
 
 @test "hug wtl: -e with all directories present is same as without -e" {
   cd "$TEST_REPO"
-  without_e=$(git-wtl -q 2>/dev/null | sort)
-  with_e=$(git-wtl -e -q 2>/dev/null | sort)
+  without_e=$(git-wtl -q 2> /dev/null | sort)
+  with_e=$(git-wtl -e -q 2> /dev/null | sort)
 
   [[ "$without_e" == "$with_e" ]]
 }
@@ -973,7 +973,7 @@ teardown() {
   # Use the existing FEATURE_WT from setup instead of creating a duplicate
   rm -rf "$FEATURE_WT"
   cd "$TEST_REPO"
-  run git-wtl 2>/dev/null
+  run git-wtl 2> /dev/null
   assert_success
   assert_output --partial "(gone)"
   # The stale worktree line must show "(gone)", not a 7-char hex hash.

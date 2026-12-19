@@ -65,7 +65,7 @@ teardown() {
 @test "hug -C <repo> s: works from non-git directory" {
   local repo
   repo=$(create_test_repo)
-  cd /tmp  # KEY BUG FIX: -C from a non-git CWD must work
+  cd /tmp # KEY BUG FIX: -C from a non-git CWD must work
   run hug -C "$repo" s
   assert_success
   assert_output --partial "HEAD"
@@ -73,10 +73,10 @@ teardown() {
 
 @test "hug -C <hg-repo> s: SCM-agnostic (works with Mercurial)" {
   # Mercurial may not be installed — skip gracefully
-  command -v hg >/dev/null 2>&1 || skip "hg not installed"
+  command -v hg > /dev/null 2>&1 || skip "hg not installed"
   local hg_repo
   hg_repo=$(create_test_hg_repo)
-  cd /tmp  # not in any repo
+  cd /tmp # not in any repo
   run hug -C "$hg_repo" s
   assert_success
   rm -rf "$hg_repo"
@@ -110,7 +110,7 @@ teardown() {
   spaced_dir=$(mktemp -d '/tmp/hug test repo XXXXXX')
   (
     cd "$spaced_dir" || exit 1
-    git init -q --initial-branch=main 2>/dev/null || git init -q
+    git init -q --initial-branch=main 2> /dev/null || git init -q
     git config user.email "test@test"
     git config user.name "Test"
     echo "x" > f.txt && git add f.txt && git commit -q -m "init"
@@ -195,7 +195,7 @@ teardown() {
   cd "$TEST_PARENT_REPO"
   # WHY git submodule deinit: removes the submodule's working tree while
   # keeping the .gitmodules entry — exactly the "uninitialized" state.
-  git submodule deinit -f sub 2>/dev/null || true
+  git submodule deinit -f sub 2> /dev/null || true
   run hug -S sub s
   assert_failure
   assert_output --partial "not initialized"
@@ -223,7 +223,7 @@ teardown() {
 
 @test "hug -C <repo> -S <name> s: composition of both global flags" {
   create_test_repo_with_submodule
-  cd /tmp  # not in the parent repo at all
+  cd /tmp # not in the parent repo at all
   run hug -C "$TEST_PARENT_REPO" -S sub s
   assert_success
 }
@@ -258,14 +258,14 @@ teardown() {
 }
 
 @test "hug -S: error in non-git directory" {
-  cd /tmp  # not a git repo
+  cd /tmp # not a git repo
   run hug -S anything s
   assert_failure
   assert_output --partial "not in a Git repository"
 }
 
 @test "hug -S: error in Mercurial repo (submodules are git-only)" {
-  command -v hg >/dev/null 2>&1 || skip "hg not installed"
+  command -v hg > /dev/null 2>&1 || skip "hg not installed"
   local hg_repo
   hg_repo=$(create_test_hg_repo)
   cd "$hg_repo"
@@ -313,7 +313,7 @@ teardown() {
 
 @test "hug -C <repo> -S 'my lib' s: composition with spaced submodule name" {
   create_test_repo_with_submodule "my lib"
-  cd /tmp  # not in the parent repo at all
+  cd /tmp # not in the parent repo at all
   run hug -C "$TEST_PARENT_REPO" -S "my lib" s
   assert_success
 }

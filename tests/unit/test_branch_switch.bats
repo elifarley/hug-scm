@@ -31,11 +31,11 @@ teardown() {
   # Create a test branch
   git checkout -b test-branch
   git switch main
-  
+
   # Switch using hug b
   run hug b test-branch
   assert_success
-  
+
   # Verify we're on the correct branch
   current=$(git branch --show-current)
   [ "$current" = "test-branch" ]
@@ -66,35 +66,35 @@ teardown() {
 @test "hug b: with 10+ branches uses gum filter if available" {
   # Create additional branches to reach 10+
   for i in {1..10}; do
-    git checkout -b "feature/test-$i" main >/dev/null 2>&1
+    git checkout -b "feature/test-$i" main > /dev/null 2>&1
     echo "test $i" >> file.txt
     git add file.txt
-    git commit -m "Feature $i" >/dev/null 2>&1
+    git commit -m "Feature $i" > /dev/null 2>&1
   done
-  git checkout main >/dev/null 2>&1
-  
+  git checkout main > /dev/null 2>&1
+
   # Verify we have 10+ branches
   branch_count=$(git branch | wc -l)
   [ "$branch_count" -ge 10 ]
-  
+
   # Run hug b with a simulated input via echo and timeout
   # This test verifies the code path is executed without hanging indefinitely
   run timeout 2 bash -c "echo | hug b 2>&1"
 
   # The command will timeout waiting for input, but that's expected
   # We're just verifying it doesn't error out
-  [ "$status" -eq 124 ] || [ "$status" -eq 1 ]  # 124 = timeout, 1 = cancelled
+  [ "$status" -eq 124 ] || [ "$status" -eq 1 ] # 124 = timeout, 1 = cancelled
 }
 
 @test "hug b: gum selection matches current branch" {
   # Setup: Create exactly 10 branches to trigger gum
   for i in {1..10}; do
-    git checkout -b "feature/test-$i" main >/dev/null 2>&1
+    git checkout -b "feature/test-$i" main > /dev/null 2>&1
     echo "test $i" >> file.txt
     git add file.txt
-    git commit -m "Feature $i" >/dev/null 2>&1
+    git commit -m "Feature $i" > /dev/null 2>&1
   done
-  git checkout main >/dev/null 2>&1
+  git checkout main > /dev/null 2>&1
 
   # Verify 10+ branches
   branch_count=$(git branch | wc -l)
@@ -107,7 +107,7 @@ teardown() {
   # so the pattern "* main" works regardless of terminal type.
   local mock_dir
   mock_dir=$(mktemp -d)
-  cat > "$mock_dir/gum" <<'EOF'
+  cat > "$mock_dir/gum" << 'EOF'
 #!/usr/bin/env bash
 mapfile -t lines
 for line in "${lines[@]}"; do
@@ -149,12 +149,12 @@ EOF
 @test "hug b: gum selection switches to feature branch" {
   # Setup: Create exactly 10 branches to trigger gum
   for i in {1..10}; do
-    git checkout -b "feature/test-$i" main >/dev/null 2>&1
+    git checkout -b "feature/test-$i" main > /dev/null 2>&1
     echo "test $i" >> file.txt
     git add file.txt
-    git commit -m "Feature $i" >/dev/null 2>&1
+    git commit -m "Feature $i" > /dev/null 2>&1
   done
-  git checkout main >/dev/null 2>&1
+  git checkout main > /dev/null 2>&1
 
   branch_count=$(git branch | wc -l)
   [ "$branch_count" -ge 10 ]
@@ -165,7 +165,7 @@ EOF
   # match as a substring rather than a prefix.  ANSI stripping is applied first.
   local mock_dir
   mock_dir=$(mktemp -d)
-  cat > "$mock_dir/gum" <<'EOF'
+  cat > "$mock_dir/gum" << 'EOF'
 #!/usr/bin/env bash
 mapfile -t lines
 for line in "${lines[@]}"; do
@@ -209,18 +209,18 @@ EOF
 @test "hug b: falls back to numbered menu when gum not installed" {
   # Create 10+ branches
   for i in {1..10}; do
-    git checkout -b "feature/test-$i" main >/dev/null 2>&1
+    git checkout -b "feature/test-$i" main > /dev/null 2>&1
     echo "test $i" >> file.txt
     git add file.txt
-    git commit -m "Feature $i" >/dev/null 2>&1
+    git commit -m "Feature $i" > /dev/null 2>&1
   done
-  git checkout main >/dev/null 2>&1
-  
+  git checkout main > /dev/null 2>&1
+
   disable_gum_for_test
-  
+
   # Run hug b with a timeout
   run timeout 1 bash -c "echo | hug b 2>&1"
-  
+
   # Should fall back to numbered menu.
   # The empty-input pipe (echo | ...) causes Python's get_selection_input() to
   # return "" immediately, parse_single_input returns None → status=cancelled.
@@ -235,12 +235,12 @@ EOF
 # -----------------------------------------------------------------------------
 
 @test "hug b: displays branch with hash and marks current branch" {
-  git checkout -b test-branch >/dev/null 2>&1
-  git checkout main >/dev/null 2>&1
-  
+  git checkout -b test-branch > /dev/null 2>&1
+  git checkout main > /dev/null 2>&1
+
   # Run hug b with timeout
   run timeout 1 bash -c "echo | hug b 2>&1"
-  
+
   # Should show branches with hashes
   assert_output --regexp "[0-9a-f]{7}"
   # Should mark current branch with *
@@ -250,15 +250,15 @@ EOF
 @test "hug b: handles branches with tracking info" {
   # Set up a remote
   git remote add origin https://github.com/test/test.git
-  
+
   # Create a branch with upstream tracking
-  git checkout -b tracked-branch >/dev/null 2>&1
-  git branch --set-upstream-to=origin/main tracked-branch 2>/dev/null || true
-  git checkout main >/dev/null 2>&1
-  
+  git checkout -b tracked-branch > /dev/null 2>&1
+  git branch --set-upstream-to=origin/main tracked-branch 2> /dev/null || true
+  git checkout main > /dev/null 2>&1
+
   # Run hug b with timeout - just verify it doesn't crash
   run timeout 1 bash -c "echo | hug b 2>&1"
-  
+
   # Should exit gracefully (timeout or cancelled, not an error)
   [ "$status" -eq 124 ] || [ "$status" -eq 1 ] || [ "$status" -eq 0 ]
 }
@@ -268,13 +268,13 @@ EOF
 # -----------------------------------------------------------------------------
 
 @test "hug b: handles branches with special characters in names" {
-  git checkout -b "feature/test-123" >/dev/null 2>&1
-  git checkout -b "hotfix/bug-fix" >/dev/null 2>&1
-  git checkout main >/dev/null 2>&1
-  
+  git checkout -b "feature/test-123" > /dev/null 2>&1
+  git checkout -b "hotfix/bug-fix" > /dev/null 2>&1
+  git checkout main > /dev/null 2>&1
+
   # Run hug b with timeout
   run timeout 1 bash -c "echo | hug b 2>&1"
-  
+
   # Should display branches without errors
   # Exit code 124 (timeout) or 1 (cancelled) is expected
   [ "$status" -eq 124 ] || [ "$status" -eq 1 ] || [ "$status" -eq 0 ]

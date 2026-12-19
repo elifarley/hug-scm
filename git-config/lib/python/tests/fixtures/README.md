@@ -135,7 +135,7 @@ scenario = recorder.record_scenario(
     repo_path=repo_path,
     description="Basic file history",
     template_vars={"filepath": "file.txt"},
-    output_prefix="follow-"  # Avoids filename collisions
+    output_prefix="follow-",  # Avoids filename collisions
 )
 
 # Or record multiple scenarios at once
@@ -144,7 +144,7 @@ recorder.record_multiple_scenarios(
     output_file=Path("log/follow.toml"),
     repo_setup_script="git/churn-basic.sh",
     metadata={"description": "..."},
-    output_prefix="follow-"
+    output_prefix="follow-",
 )
 ```
 
@@ -161,16 +161,17 @@ player = CommandMockPlayer("git")
 mock_fn = player.get_subprocess_mock("log/follow.toml", "basic")
 
 # Get mock for multiple commands
-mock_fn = player.get_multi_scenario_mock({
-    "git log --follow": ("log/follow.toml", "basic"),
-    "git log -L": ("log/L-line.toml", "basic")
-})
+mock_fn = player.get_multi_scenario_mock(
+    {"git log --follow": ("log/follow.toml", "basic"), "git log -L": ("log/L-line.toml", "basic")}
+)
+
 
 # Dynamic scenario selection
 def choose_scenario(cmd):
     if "--since" in cmd:
         return "with_since_filter"
     return "basic"
+
 
 mock_fn = player.get_dynamic_mock("log/follow.toml", choose_scenario)
 ```
@@ -185,7 +186,7 @@ def test_something(command_mock):
     # command_mock is CommandMockRecorder when using --regenerate-mocks
     mock_fn = command_mock.get_subprocess_mock("log/follow.toml", "basic")
 
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         result = my_function_that_calls_git()
 ```
 
@@ -199,23 +200,25 @@ def test_basic(command_mock):
     mock_fn = command_mock.get_subprocess_mock("log/follow.toml", "basic")
 
     # Act
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         result = get_file_history("project.py")
 
     # Assert
-    assert result['total_commits'] == 5
+    assert result["total_commits"] == 5
 ```
 
 ### Multiple Scenarios in One Test
 
 ```python
 def test_multiple_commands(command_mock):
-    mock_fn = command_mock.get_multi_scenario_mock({
-        "git log --follow": ("log/follow.toml", "basic"),
-        "git log -L": ("log/L-line.toml", "basic")
-    })
+    mock_fn = command_mock.get_multi_scenario_mock(
+        {
+            "git log --follow": ("log/follow.toml", "basic"),
+            "git log -L": ("log/L-line.toml", "basic"),
+        }
+    )
 
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         # Both commands work with different scenarios
         file_history = get_file_history("file.txt")
         line_history = get_line_history("file.txt", 2)
@@ -232,7 +235,7 @@ def test_conditional_behavior(command_mock):
 
     mock_fn = command_mock.get_dynamic_mock("log/follow.toml", choose_scenario)
 
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         # Different scenarios based on command
         all_history = get_file_history("file.txt")
         recent_history = get_file_history("file.txt", since="1 week ago")
@@ -244,11 +247,9 @@ def test_conditional_behavior(command_mock):
 def test_binary_file_error(command_mock):
     mock_fn = command_mock.get_subprocess_mock("log/binary-errors.toml", "binary_file")
 
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         result = subprocess.run(
-            ["git", "log", "-L", "1,1:image.png", "--oneline"],
-            capture_output=True,
-            check=False
+            ["git", "log", "-L", "1,1:image.png", "--oneline"], capture_output=True, check=False
         )
 
     assert result.returncode == 128  # Git error for binary files
@@ -281,7 +282,7 @@ command = ["git", "log", "-G", "{code}", "--", "{filepath}"]
 # Template variables are substituted to create real commands
 recorder.record_scenario(
     command=["git", "log", "--grep={term}", "--", "{filepath}"],
-    template_vars={"term": "fix", "filepath": "src/main.py"}
+    template_vars={"term": "fix", "filepath": "src/main.py"},
 )
 # Executes: git log --grep=fix -- src/main.py
 # But TOML stores the template with placeholders intact
@@ -301,7 +302,7 @@ recorder.record_scenario(
 scenario = recorder.record_scenario(
     command=["git", "log", "--follow", "--", "{filepath}"],
     scenario_name="basic",
-    template_vars={"filepath": "myfile.txt"}  # Substituted at record time
+    template_vars={"filepath": "myfile.txt"},  # Substituted at record time
 )
 ```
 
@@ -366,7 +367,7 @@ Avoid filename collisions when multiple TOML files use same scenario names:
 recorder.record_multiple_scenarios(
     scenario_specs=[...],
     output_file=Path("log/follow.toml"),
-    output_prefix="follow-"  # Creates follow-basic.txt, not basic.txt
+    output_prefix="follow-",  # Creates follow-basic.txt, not basic.txt
 )
 ```
 
@@ -493,6 +494,7 @@ Create `generate_mocks.py` for your project:
 from pathlib import Path
 from recorder import CommandMockRecorder
 
+
 def generate_my_mocks():
     # For Git commands
     recorder = CommandMockRecorder("git")
@@ -501,7 +503,7 @@ def generate_my_mocks():
         {
             "command": ["git", "log", "--oneline"],
             "scenario_name": "basic",
-            "description": "Basic commit history"
+            "description": "Basic commit history",
         }
     ]
 
@@ -510,8 +512,9 @@ def generate_my_mocks():
         output_file=Path("log/my-command.toml"),
         repo_setup_script="git/my-scenario.sh",
         metadata={"description": "My mocks"},
-        output_prefix="my-"
+        output_prefix="my-",
     )
+
 
 if __name__ == "__main__":
     generate_my_mocks()
@@ -523,7 +526,7 @@ if __name__ == "__main__":
 def test_my_feature(command_mock):
     mock_fn = command_mock.get_subprocess_mock("log/my-command.toml", "basic")
 
-    with patch('subprocess.run', side_effect=mock_fn):
+    with patch("subprocess.run", side_effect=mock_fn):
         result = my_function()
 
     assert result == expected
@@ -583,7 +586,7 @@ cat mocks/git/log/follow.toml | grep "name ="
 ```python
 recorder.record_multiple_scenarios(
     ...,
-    output_prefix="follow-"  # Creates follow-basic.txt
+    output_prefix="follow-",  # Creates follow-basic.txt
 )
 ```
 
@@ -644,7 +647,7 @@ if "{" in template_part and "}" in template_part:
 # Fix 3: Strip dynamic flags before matching
 if "--since" in actual_cmd:
     since_index = actual_cmd.index("--since")
-    actual_core = actual_cmd[:since_index] + actual_cmd[since_index+2:]
+    actual_core = actual_cmd[:since_index] + actual_cmd[since_index + 2 :]
 ```
 
 ### Placeholders in TOML are substituted instead of preserved
@@ -711,7 +714,7 @@ metadata = {
     "description": "Mock data for git log --follow (file churn analysis)",
     "generated_by": "generate_mocks.py",
     "date_generated": "2024-11-21",
-    "command_version": "git 2.43.0"
+    "command_version": "git 2.43.0",
 }
 ```
 

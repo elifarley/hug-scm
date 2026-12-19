@@ -282,7 +282,7 @@ teardown() {
 }
 
 @test "hug wtsh: interactive mode error when no worktrees" {
-  cd /tmp  # Not in a git repo
+  cd /tmp # Not in a git repo
   run git-wtsh --
 
   assert_failure

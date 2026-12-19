@@ -9,54 +9,54 @@ load '../test_helper'
 create_test_repo_with_subdirs() {
   local test_repo
   test_repo=$(create_test_repo)
-  
+
   (
     cd "$test_repo" || exit 1
-    
+
     # Create directory structure
     mkdir -p src/components
     mkdir -p src/utils
     mkdir -p docs
-    
+
     # Create files in root
     echo "root file 1" > root1.txt
     echo "root file 2" > root2.txt
-    
+
     # Create files in src/components
     echo "component A" > src/components/ComponentA.js
     echo "component B" > src/components/ComponentB.js
-    
+
     # Create files in src/utils
     echo "util 1" > src/utils/helper.js
     echo "util 2" > src/utils/validator.js
-    
+
     # Create files in docs
     echo "readme" > docs/README.md
     echo "guide" > docs/guide.md
-    
+
     # Commit all
     git add -A
     git commit -q -m "Initial structure"
-    
+
     # Make some changes in different locations
     # Root changes
     echo "modified root 1" >> root1.txt
     echo "staged root" > staged-root.txt
     git add staged-root.txt
-    
+
     # src/components changes
     echo "modified component A" >> src/components/ComponentA.js
     echo "staged component" > src/components/staged-comp.js
     git add src/components/staged-comp.js
     echo "untracked component" > src/components/untracked.js
-    
+
     # src/utils changes
     echo "modified helper" >> src/utils/helper.js
-    
+
     # docs changes
     echo "modified readme" >> docs/README.md
   )
-  
+
   echo "$test_repo"
 }
 
@@ -76,11 +76,11 @@ teardown() {
 
 @test "hug a works from subdirectory with explicit file" {
   cd src/components
-  
+
   # Stage a file from the current subdirectory
   run hug a ComponentA.js
   assert_success
-  
+
   # Verify file is staged
   run git diff --cached --name-only
   assert_output --partial "ComponentA.js"
@@ -88,11 +88,11 @@ teardown() {
 
 @test "hug a works from subdirectory with parent directory file" {
   cd src/components
-  
+
   # Stage a file from parent directory using relative path
   run hug a ../../root1.txt
   assert_success
-  
+
   # Verify file is staged
   run git diff --cached --name-only
   assert_output --partial "root1.txt"
@@ -104,7 +104,7 @@ teardown() {
 
 @test "hug ss shows staged changes from subdirectory" {
   cd src/components
-  
+
   # View staged changes
   run hug ss
   assert_success
@@ -113,8 +113,8 @@ teardown() {
 
 @test "hug su shows unstaged changes from subdirectory" {
   cd src/components
-  
-  # View unstaged changes  
+
+  # View unstaged changes
   run hug su
   assert_success
   assert_output --partial "ComponentA.js"
@@ -122,7 +122,7 @@ teardown() {
 
 @test "hug sw shows working directory changes from subdirectory" {
   cd src/components
-  
+
   # View all working directory changes
   run hug sw
   assert_success
@@ -136,7 +136,7 @@ teardown() {
 
 @test "hug llf works from subdirectory with explicit file" {
   cd src/components
-  
+
   # View log for file in current directory
   run hug llf ComponentA.js
   assert_success
@@ -145,7 +145,7 @@ teardown() {
 
 @test "hug llf works from subdirectory with parent directory file" {
   cd src/components
-  
+
   # View log for file in parent directory
   run hug llf ../../root1.txt
   assert_success
@@ -154,7 +154,7 @@ teardown() {
 
 @test "hug fblame works from subdirectory with explicit file" {
   cd src/components
-  
+
   # Blame file in current directory
   run hug fblame ComponentA.js
   assert_success
@@ -162,7 +162,7 @@ teardown() {
 
 @test "hug fcon works from subdirectory with explicit file" {
   cd src/components
-  
+
   # List contributors for file
   run hug fcon ComponentA.js
   assert_success
@@ -170,7 +170,7 @@ teardown() {
 
 @test "hug fa works from subdirectory with explicit file" {
   cd src/components
-  
+
   # Count commits per author
   run hug fa ComponentA.js
   assert_success
