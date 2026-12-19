@@ -183,14 +183,24 @@ New strict chain:
    `fetch` and the card unreachable — the exact regression this design exists to
    prevent. Behavior change vs today, accepted: for git-core-named names, the
    hug card + "Full flags: git help fetch" line replaces git's man page dump.
-2. **Registry has `$prefix`** → `"${help_cmd[@]}" card -- "$prefix"`, where
-   `help_cmd` is the launcher shared with the sigil arms: the sibling
-   `.venv/bin/python` when it is executable and imports the search extra
-   (`python -c 'import thefuzz'`), otherwise `uv run --directory
-   "$dir/../lib/python" --extra search help_search.py` — which also completes
-   a venv the old card path built without the extra. With no uv and such an
-   incomplete venv the venv still runs, and the scoring sigils say so once on
-   stderr — **no `exec`** (an `exec`
+2. **Registry has `$prefix`** → `"${run_cmd[@]}" card -- "$prefix"`. Two
+   launchers, because the arms need different things from the interpreter:
+   - `run_cmd` serves every arm that reads instead of ranking — cards and
+     articles (`:`): the sibling `.venv/bin/python` whenever it is executable,
+     otherwise `uv run --directory "$dir/../lib/python" --extra search
+     help_search.py`. These arms never need the search extra, so a venv built
+     without it (the old card path, before cards asked for `--extra search`)
+     must keep serving them — routing them through uv took every card and
+     article down on a machine whose uv could not sync the extra.
+   - `score_cmd` serves the scoring sigils `/keyword`, `@category` and
+     `!intent`: the sibling interpreter only when it is executable AND imports
+     the search extra (`python -c 'import thefuzz'`), otherwise the same
+     `uv run … --extra search`, which also completes an incomplete venv. With
+     no uv and such a venv, the venv still scores, on its fallback matcher,
+     and says so once on stderr. (Trade-off, accepted: with uv present but
+     unable to sync — offline — a scoring search fails with uv's own error
+     instead of silently answering on the weaker matcher.)
+   Cards are **never `exec`'d** (an `exec`)
    replaces the shell, making the exit-4 fall-through below impossible and
    killing every non-registry alias's help, e.g. `hug help brr` which today
    prints alias help + listing, exit 0). Exit-code contract — THIS TABLE IS THE
@@ -234,8 +244,10 @@ New strict chain:
      (message + exit 2 — `main()`'s `sys.exit(1)` categories posture is
      deliberately NOT copied into card mode, for the reason above), the
      catch-all, and — per the user-directed promotion of uv to a required
-     dependency (uv on PATH, or a complete sibling venv that ships with the
-     checkout) — bash's exit 127 for a missing `uv` binary, which prints an
+     dependency (uv on PATH, or a sibling venv that ships with the checkout;
+     the installer tests only that its interpreter is executable, and a venv
+     without the search extra is reported by `score_cmd` at the first scoring
+     search) — bash's exit 127 for a missing `uv` binary, which prints an
      actionable "uv is required for hug help; install.sh provisions it"
      message — but only when uv was the selected launcher; a direct
      interpreter returning 127 is an ordinary loud card failure with the

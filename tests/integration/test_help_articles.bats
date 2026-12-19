@@ -42,16 +42,18 @@ teardown() {
 # copied dispatcher.
 
 # The dispatcher asks the interpreter whether the search extra is importable
-# (`python -c 'import thefuzz'`) before it trusts the venv. Both stubs answer
-# that probe from HUG_STUB_VENV_HAS_EXTRA (1 models a venv built before cards
-# asked for `--extra search`) and print nothing for it; only the real
-# invocations print `VENV [...]`.
+# (`python -c 'import thefuzz'`) before it trusts the venv for topic search.
+# Both stubs answer that probe with HUG_STUB_VENV_PROBE_RC — the probe's EXIT
+# CODE, so 1 models a venv built before cards asked for `--extra search` — and
+# print nothing for it; only the real invocations print `VENV [...]`.
+# LESSON: the variable first carried the name ..._HAS_EXTRA while holding an
+# exit code, so `HAS_EXTRA=1` read as "has it" and meant "lacks it".
 _venv_python_stub() {
   local path="$1" exit_code="${2:-0}"
   if [[ "$exit_code" -eq 0 ]]; then
     cat > "$path" << 'EOF'
 #!/usr/bin/env bash
-if [[ "${1:-}" == "-c" ]]; then exit "${HUG_STUB_VENV_HAS_EXTRA:-0}"; fi
+if [[ "${1:-}" == "-c" ]]; then exit "${HUG_STUB_VENV_PROBE_RC:-0}"; fi
 printf 'VENV'
 printf ' [%s]' "$@"
 printf '\n'
@@ -59,7 +61,7 @@ EOF
   else
     cat > "$path" << EOF
 #!/usr/bin/env bash
-if [[ "\${1:-}" == "-c" ]]; then exit "\${HUG_STUB_VENV_HAS_EXTRA:-0}"; fi
+if [[ "\${1:-}" == "-c" ]]; then exit "\${HUG_STUB_VENV_PROBE_RC:-0}"; fi
 exit $exit_code
 EOF
   fi
@@ -408,16 +410,41 @@ _assert_card_failure() {
   _assert_card_failure "$root" 127 "hug: help card failed (rc=127): fetch"
 }
 
-# Value: protects=a sibling venv that lacks the search extra is routed through uv, which syncs the extra, instead of being trusted forever; fails_when=the launcher goes back to trusting any executable .venv/bin/python; why_new=the dispatcher table covered a working venv and a missing one, never an incomplete one; seam=none; no_claim=that a real uv sync adds the extra (uv is stubbed here)
-@test "dispatcher routes a sibling venv without the search extra through uv" {
+# Value: protects=topic-search ranking on a sibling venv that lacks the search extra: it goes through uv, which syncs the extra, instead of running on the fallback matcher forever; fails_when=the launcher trusts any executable .venv/bin/python for the scoring sigils; why_new=the dispatcher table covered a working venv and a missing one, never an incomplete one; seam=none; no_claim=that a real uv sync adds the extra (uv is stubbed here)
+@test "dispatcher routes topic search on a venv without the search extra through uv" {
   cd "$TEST_TEMP_DIR"
   local root uvstub
   root=$(_make_hug_layout stale-uv-root venv)
   uvstub=$(_make_uv_stub uv-repairs 0)
-  run env HUG_STUB_VENV_HAS_EXTRA=1 PATH="$uvstub:$root/git-config/bin:$PATH" hug help fetch
+  run env HUG_STUB_VENV_PROBE_RC=1 PATH="$uvstub:$root/git-config/bin:$PATH" hug help /branch
   assert_success
-  assert_output --partial "UV [run] [--directory] [$root/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [card] [--] [fetch]"
+  assert_output --partial "UV [run] [--directory] [$root/git-config/bin/../lib/python] [--extra] [search] [help_search.py] [/] [branch]"
   refute_output --partial "VENV ["
+}
+
+# Value: protects=help cards on a machine whose sibling venv lacks the search extra and whose uv cannot sync it (offline): they keep coming from the venv; fails_when=cards are routed through uv whenever the extra is missing, so a failing uv takes the cards down with it; why_new=cards never fuzzy-score, so the extra is no reason to take the working interpreter away from them; seam=none; no_claim=article rendering (the same launcher array serves it, not exercised here)
+@test "a sibling venv without the search extra still serves cards when uv fails" {
+  cd "$TEST_TEMP_DIR"
+  local root uvstub
+  root=$(_make_hug_layout stale-card-root venv)
+  # uv fails the way an offline sync of the missing extra would.
+  uvstub=$(_make_uv_stub uv-offline 9)
+  run env HUG_STUB_VENV_PROBE_RC=1 PATH="$uvstub:$root/git-config/bin:$PATH" hug help fetch
+  assert_success
+  assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [card] [--] [fetch]"
+  refute_output --partial "UV"
+}
+
+# Value: protects=help articles in the situation of the test above (a venv without the search extra, uv failing): they are read, not ranked, so the extra is no reason to route them through uv; fails_when=the `:` sigil is served by the scoring launcher; why_new=the first cut of the incomplete-venv fix shared one launcher between the scoring and the reading arms; seam=none; no_claim=article typo suggestions (they run on the fallback matcher while the extra is missing)
+@test "a sibling venv without the search extra still serves articles when uv fails" {
+  cd "$TEST_TEMP_DIR"
+  local root uvstub
+  root=$(_make_hug_layout stale-article-root venv)
+  uvstub=$(_make_uv_stub uv-offline-article 9)
+  run env HUG_STUB_VENV_PROBE_RC=1 PATH="$uvstub:$root/git-config/bin:$PATH" hug help :hug-101
+  assert_success
+  assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [:] [hug-101]"
+  refute_output --partial "UV"
 }
 
 # Value: protects=topic search on a venv without the search extra and no uv keeps answering and says that it degraded; fails_when=the fallback-matcher notice is dropped, or printed for cards; why_new=the silent degradation had no test; seam=none; no_claim=ranking quality on the real fallback scorer (both interpreters are stubs)
@@ -427,11 +454,11 @@ _assert_card_failure() {
   root=$(_make_hug_layout stale-nouv-root venv)
   # A PATH without uv: only this checkout's hug, the fake bin and system tools.
   local no_uv_path="$PROJECT_ROOT/bin:$root/git-config/bin:/usr/bin:/bin"
-  run --separate-stderr env HUG_STUB_VENV_HAS_EXTRA=1 PATH="$no_uv_path" hug help /branch
+  run --separate-stderr env HUG_STUB_VENV_PROBE_RC=1 PATH="$no_uv_path" hug help /branch
   assert_success
   assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [/] [branch]"
   assert_stderr --partial "hug: '$root/git-config/bin/../lib/python/.venv' lacks the search extra"
-  run --separate-stderr env HUG_STUB_VENV_HAS_EXTRA=1 PATH="$no_uv_path" hug help fetch
+  run --separate-stderr env HUG_STUB_VENV_PROBE_RC=1 PATH="$no_uv_path" hug help fetch
   assert_success
   assert_output --partial "VENV [$root/git-config/bin/../lib/python/help_search.py] [card] [--] [fetch]"
   refute_stderr --partial "lacks the search extra"

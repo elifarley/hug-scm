@@ -48,43 +48,55 @@ show_script_help() {
 # image time so read-only offline trees never invoke uv. A checkout without
 # it provisions through uv with --extra search for BOTH topics and cards, so
 # the search extra is ready whichever kind of call comes first.
-# An executable interpreter only proves the venv exists. One built by the old
-# card path (before cards asked for --extra search) has no thefuzz, and
-# help_search.py guards that import — trusted blindly it would serve topic
-# search on the weaker fallback matcher forever, with no self-heal. So ask the
-# interpreter for the extra (`search` in pyproject.toml names that one package).
+# Two launchers, because the arms need different things from the interpreter:
+#   run_cmd  — cards and articles are read, not ranked: ANY executable sibling
+#     interpreter serves them; uv is asked only when there is none.
+#   score_cmd — /keyword, @category and !intent rank their results with
+#     thefuzz (`search` in pyproject.toml names that package). An executable
+#     interpreter only proves the venv exists: one built by the old card path
+#     (before cards asked for --extra search) has no thefuzz, and help_search.py
+#     guards that import — trusted blindly it would serve topic search on the
+#     weaker fallback matcher forever, with no self-heal. So ask the
+#     interpreter for the extra, and let uv complete the venv when it lacks it.
+# LESSON: one shared launcher looked simpler — and took every card and article
+# down on a machine that could not sync the extra (uv offline), although the
+# venv could have printed them. A quality-only dependency must not be able to
+# fail an arm that never needed it.
 # Extra args after the sigil-prefixed query (--all, --explain, etc.) forward
 # to help_search.py via "${@:2}" so users can run e.g. `hug help /branch --explain`.
 python_dir="$dir/../lib/python"
 venv_python="$python_dir/.venv/bin/python"
+venv_cmd=("$venv_python" "$python_dir/help_search.py")
+uv_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
 venv_has_extra=false
 if [[ -x "$venv_python" ]] && "$venv_python" -c 'import thefuzz' > /dev/null 2>&1; then
   venv_has_extra=true
 fi
 # `stale`: the venv runs but lacks the extra, and no uv is there to sync it.
-# Topic search then still answers, on the fallback matcher, and says so once.
+# Scoring then still answers, on the fallback matcher, and says so once.
 venv_stale=false
-if [[ $venv_has_extra == true ]]; then
-  help_cmd=("$venv_python" "$python_dir/help_search.py")
-elif command -v uv > /dev/null 2>&1; then
-  # A card can create the venv that all later searches reuse, and --extra
-  # search completes a venv that lacks the extra.
-  help_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
-elif [[ -x "$venv_python" ]]; then
-  venv_stale=true
-  help_cmd=("$venv_python" "$python_dir/help_search.py")
-else
-  help_cmd=(uv run --directory "$python_dir" --extra search help_search.py)
+run_cmd=("${uv_cmd[@]}")
+score_cmd=("${uv_cmd[@]}")
+if [[ -x "$venv_python" ]]; then
+  run_cmd=("${venv_cmd[@]}")
+  if [[ $venv_has_extra == true ]]; then
+    score_cmd=("${venv_cmd[@]}")
+  elif ! command -v uv > /dev/null 2>&1; then
+    venv_stale=true
+    score_cmd=("${venv_cmd[@]}")
+  fi
 fi
-# Only the scoring sigils rank results; cards and articles never fuzzy-match.
+# Only the scoring sigils rank results. Cards and articles render without the
+# extra (an article's "Did you mean" settles for the weaker matcher), so a
+# stale venv is announced once, and only here.
 if [[ $venv_stale == true && ($prefix == /* || $prefix == @* || $prefix == !*) ]]; then
   echo "hug: '$python_dir/.venv' lacks the search extra (thefuzz); topic search uses its fallback matcher. Repair with: uv sync --directory '$python_dir' --extra search" >&2
 fi
 case "$prefix" in
-/*) exec "${help_cmd[@]}" "/" "${prefix#/}" "${@:2}" ;;
-@*) exec "${help_cmd[@]}" "@" "${prefix#@}" "${@:2}" ;;
-!*) exec "${help_cmd[@]}" "!" "${prefix#!}" "${@:2}" ;;
-:*) exec "${help_cmd[@]}" ":" "${prefix#:}" "${@:2}" ;;
+/*) exec "${score_cmd[@]}" "/" "${prefix#/}" "${@:2}" ;;
+@*) exec "${score_cmd[@]}" "@" "${prefix#@}" "${@:2}" ;;
+!*) exec "${score_cmd[@]}" "!" "${prefix#!}" "${@:2}" ;;
+:*) exec "${run_cmd[@]}" ":" "${prefix#:}" "${@:2}" ;;
 esac
 
 # Exact help: hug's own script → registry card → alias. Precedence is
@@ -108,7 +120,7 @@ if [[ "$prefix" != -* ]]; then
     #     a direct interpreter returning 127 is an ordinary card failure.
     #   >=2 → loud failure.
     card_rc=0
-    "${help_cmd[@]}" card -- "$prefix" || card_rc=$?
+    "${run_cmd[@]}" card -- "$prefix" || card_rc=$?
     case $card_rc in
     0) exit 0 ;;
     4) : ;; # registry miss — fall through
@@ -117,7 +129,7 @@ if [[ "$prefix" != -* ]]; then
       exit 1
       ;;
     *)
-      if [[ $card_rc == 127 && ${help_cmd[0]} == uv ]]; then
+      if [[ $card_rc == 127 && ${run_cmd[0]} == uv ]]; then
         echo "hug: uv is required for 'hug help $prefix'. Install: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
       else
         echo "hug: help card failed (rc=$card_rc): $prefix" >&2
