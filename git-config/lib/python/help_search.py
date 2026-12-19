@@ -16,8 +16,10 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -345,14 +347,26 @@ def parse_description_from_help(help_text: str) -> str:
     return match.group(2).strip() if match else ""
 
 
-def _query_script(script_path: Path) -> dict | None:
-    """Query a single script for --search-meta and --help."""
+def _query_script(
+    script_path: Path, cwd: str | Path | None = None, env: dict | None = None
+) -> dict | None:
+    """Query a single script for --search-meta and --help.
+
+    `cwd` runs BOTH probes from another directory (default: the caller's, as
+    before). WHY it matters: bc, ccp, wtc and wtdel check for a git repository
+    before they read their arguments, so from outside a repository they answer
+    "Not in a git repository" instead of their help — see collect_metadata's
+    probe-directory decision. `env`, when given, runs both probes with a
+    scrubbed environment for the same reason.
+    """
     try:
         meta_result = subprocess.run(
             [str(script_path), "--search-meta"],
             capture_output=True,
             text=True,
             timeout=5,
+            cwd=cwd,
+            env=env,
         )
         if meta_result.returncode != 0:
             return None
@@ -390,6 +404,8 @@ def _query_script(script_path: Path) -> dict | None:
             capture_output=True,
             text=True,
             timeout=5,
+            cwd=cwd,
+            env=env,
         )
         if help_result.returncode == 0:
             description = parse_description_from_help(help_result.stdout)
@@ -465,6 +481,31 @@ def _save_cache(cache_file: Path, data: dict) -> None:
         tmp.unlink(missing_ok=True)
 
 
+# Environment variables that redirect WHERE a repository lives: with any of
+# them exported, git would create or find a repository somewhere other than
+# the throwaway directory this collector builds for its probes.
+_REPO_LOCATION_ENV_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_COMMON_DIR",
+)
+
+
+def _git_exit_code(*args: str, env: dict | None = None) -> int:
+    """Run `git <args>` quietly and return its exit code.
+
+    A missing binary, a spawn failure or a timeout all map to nonzero —
+    callers treat ANY nonzero as "git unavailable" and degrade quietly
+    (see collect_metadata's probe-directory decision).
+    """
+    try:
+        return subprocess.run(["git", *args], capture_output=True, timeout=5, env=env).returncode
+    except (subprocess.TimeoutExpired, OSError):
+        return 1
+
+
 def collect_metadata(
     bin_dir: str | Path,
     cache_dir: str | Path = _DEFAULT_CACHE_DIR,
@@ -494,29 +535,79 @@ def collect_metadata(
     cache = _load_cache(cache_file) if use_cache else {}
     updated = False
 
-    # Scan scripts
-    for script_path in sorted(bin_path.glob("git-*")):
-        if not script_path.is_file():
-            continue
-        if not os.access(script_path, os.X_OK):
-            continue
+    # Probe-directory decision, resolved ONCE per call — and LAZILY, on the
+    # first script that actually needs querying, so a fully warm cache never
+    # runs `git init`.
+    # WHY: four commands (bc, ccp, wtc, wtdel) check for a git repository
+    # before they read their arguments, so from outside a repository they
+    # answer "Not in a git repository" instead of their help and the search
+    # drops them; the old `uv run --directory` launcher hid this by always
+    # running the collector from inside the Hug checkout. The same
+    # `git rev-parse --git-dir` test the check_git_repo helper applies says
+    # whether the caller is inside a repository: there we keep probing from
+    # the caller's directory (no behavior change). Otherwise a throwaway
+    # repository is created for this collection and removed when it ends —
+    # what the search finds must not depend on where `hug help` was invoked.
+    # A missing, failing or hanging git degrades quietly to the caller's
+    # directory.
+    probe_dir: Path | None = None
+    probe_env: dict | None = None
+    probe_dir_resolved = False
 
-        name = script_path.name
-        mtime = script_path.stat().st_mtime
+    def _resolve_probe_dir() -> Path | None:
+        nonlocal probe_dir, probe_env, probe_dir_resolved
+        if probe_dir_resolved:
+            return probe_dir
+        probe_dir_resolved = True
+        # The detection keeps the inherited environment: it must decide based
+        # on what the caller's git would see.
+        if _git_exit_code("rev-parse", "--git-dir") == 0:
+            return None  # Caller's repository — probe from where they are
+        # `git init` honors GIT_DIR, so a caller that exported it would get
+        # the throwaway repository created somewhere else — scrub the
+        # repository-location variables from the init AND from the probes it
+        # serves, or a probed command's own git would consult that same
+        # broken redirect instead of the throwaway we built for it.
+        env = {k: v for k, v in os.environ.items() if k not in _REPO_LOCATION_ENV_VARS}
+        try:
+            candidate = Path(tempfile.mkdtemp(prefix="hug-help-probe-"))
+        except OSError:
+            return None
+        if _git_exit_code("init", "--quiet", str(candidate), env=env) == 0:
+            probe_dir = candidate
+            probe_env = env
+        else:
+            shutil.rmtree(candidate, ignore_errors=True)
+        return probe_dir
 
-        # Check cache freshness
-        if use_cache and name in cache:
-            cached = cache[name]
-            if cached.get("mtime") == mtime:
-                continue  # Cache hit
+    try:
+        # Scan scripts
+        for script_path in sorted(bin_path.glob("git-*")):
+            if not script_path.is_file():
+                continue
+            if not os.access(script_path, os.X_OK):
+                continue
 
-        # Query the script
-        result = _query_script(script_path)
-        if result:
-            cache[name] = result
-        elif name in cache:
-            del cache[name]  # Script no longer provides metadata
-        updated = True
+            name = script_path.name
+            mtime = script_path.stat().st_mtime
+
+            # Check cache freshness
+            if use_cache and name in cache:
+                cached = cache[name]
+                if cached.get("mtime") == mtime:
+                    continue  # Cache hit
+
+            # Query the script (from the resolved probe directory, if any)
+            probe = _resolve_probe_dir()
+            result = _query_script(script_path, cwd=probe, env=probe_env)
+            if result:
+                cache[name] = result
+            elif name in cache:
+                del cache[name]  # Script no longer provides metadata
+            updated = True
+    finally:
+        if probe_dir is not None:
+            shutil.rmtree(probe_dir, ignore_errors=True)
 
     # Save cache if changed
     if updated:

@@ -172,6 +172,231 @@ class TestCollectMetadata:
         assert "Move HEAD back" in undo.description
 
 
+class TestCollectMetadataProbeDirectory:
+    """collect_metadata probes scripts from inside a git repository.
+
+    bc, ccp, wtc and wtdel check for a git repository before they read their
+    arguments, so from outside a repository they answer "Not in a git
+    repository" instead of their help and the search drops them. When the
+    caller is inside a repository their directory is kept (no behavior
+    change); otherwise a throwaway repository is created for the collection
+    and removed afterwards. monkeypatch.chdir restores the cwd on teardown.
+    """
+
+    @pytest.fixture
+    def gated_script_bin(self, tmp_path):
+        """A bin dir whose script mimics hug's check_git_repo gate: it
+        refuses to answer outside a git repository."""
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-wtc"
+        script.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        return bin_dir
+
+    def test_gated_script_collected_from_outside_a_repository(
+        self, gated_script_bin, tmp_path, monkeypatch
+    ):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        # Precondition: the caller's directory really is outside a repository.
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0
+        cmds = collect_metadata(gated_script_bin, use_cache=False)
+        # The command NAME derives from the filename (git-wtc → "hug wtc");
+        # what the gate hides is the DESCRIPTION.
+        wtc = [c for c in cmds if c.command == "hug wtc"]
+        assert wtc and wtc[0].description == "Creates a worktree."
+
+    def test_inside_a_repository_the_caller_directory_is_kept(self, tmp_path, monkeypatch):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-pwd-echo"
+        script.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug pwd-echo: probed from %s.\n' "$(pwd)"; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        monkeypatch.chdir(repo)
+        cmds = collect_metadata(bin_dir, use_cache=False)
+        pwd_echo = [c for c in cmds if c.command == "hug pwd-echo"][0]
+        assert pwd_echo.description == f"probed from {Path.cwd()}."
+
+    def test_throwaway_repository_is_removed_afterwards(self, tmp_path, monkeypatch):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        record = tmp_path / "probe-cwd.txt"
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-pwd-echo"
+        script.write_text(f"""#!/usr/bin/env bash
+	printf '%s' "$(pwd)" > '{record}'
+	test "${{1:-}}" = '--search-meta' && {{ printf 'category = ["worktrees"]\n'; exit 0; }}
+	test "${{1:-}}" = '--help' && {{ printf 'hug pwd-echo: Creates a worktree.\n'; exit 0; }}
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: truly outside any repository
+        collect_metadata(bin_dir, use_cache=False)
+        recorded = Path(record.read_text())
+        assert recorded != outside.resolve()
+        assert not recorded.exists()  # the throwaway probe repo is gone
+
+    def test_warm_cache_never_runs_git_init(self, tmp_path, monkeypatch):
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: the cold path would git init
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-a"
+        script.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        script.chmod(0o755)
+        cache_dir = tmp_path / "cache"
+        cache_dir.mkdir()
+        # Cold call populates the cache (this one MAY create the probe repo).
+        collect_metadata(bin_dir, cache_dir=cache_dir, use_cache=True)
+        init_calls: list[list[str]] = []
+        real_git = help_search._git_exit_code
+
+        def counting_git(*args: str, env=None) -> int:
+            if args[0] == "init":
+                init_calls.append(list(args))
+            return real_git(*args, env=env)
+
+        monkeypatch.setattr(help_search, "_git_exit_code", counting_git)
+        # Warm call: every script is a cache hit — no probe repo, no git init.
+        cmds = collect_metadata(bin_dir, cache_dir=cache_dir, use_cache=True)
+        assert init_calls == []
+        assert [c.command for c in cmds] == ["hug a"]
+
+    def test_failing_git_init_degrades_to_the_caller_directory(self, tmp_path, monkeypatch):
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        # One gated script (unreachable when probing from outside) plus one
+        # plain script that answers from any directory.
+        gated = bin_dir / "git-wtc"
+        gated.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        gated.chmod(0o755)
+        plain = bin_dir / "git-a"
+        plain.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        plain.chmod(0o755)
+        real_git = help_search._git_exit_code
+
+        def failing_init(*args: str, env=None) -> int:
+            return 1 if args[0] == "init" else real_git(*args, env=env)
+
+        monkeypatch.setattr(help_search, "_git_exit_code", failing_init)
+        cmds = collect_metadata(bin_dir, use_cache=False)  # must not raise
+        names = {c.command for c in cmds}
+        assert "hug a" in names  # plain script still found
+        assert "hug wtc" not in names  # gated script stays honestly absent
+
+    def test_git_init_ignores_exported_git_dir(self, gated_script_bin, tmp_path, monkeypatch):
+        """An exported GIT_DIR must not redirect the throwaway probe repo.
+
+        `git init` honors GIT_DIR: without scrubbing, the repository skeleton
+        lands at $GIT_DIR — outside the throwaway directory — instead of in
+        the directory the collector built for its probes.
+        """
+        elsewhere = tmp_path / "elsewhere" / "git-dir"
+        monkeypatch.setenv("GIT_DIR", str(elsewhere))
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: GIT_DIR points nowhere real
+        cmds = collect_metadata(gated_script_bin, use_cache=False)
+        wtc = [c for c in cmds if c.command == "hug wtc"]
+        assert wtc and wtc[0].description == "Creates a worktree."
+        assert not elsewhere.exists()  # nothing was written to $GIT_DIR
+
+    def test_hanging_git_degrades_to_the_caller_directory(self, tmp_path, monkeypatch):
+        """A wedged git degrades quietly — the help path must not hang."""
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: truly outside any repository
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        # One gated script (unreachable when probing from outside) plus one
+        # plain script that answers from any directory.
+        gated = bin_dir / "git-wtc"
+        gated.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        gated.chmod(0o755)
+        plain = bin_dir / "git-a"
+        plain.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        plain.chmod(0o755)
+        real_run = help_search.subprocess.run
+
+        def hanging_git_run(cmd, *args, **kwargs):
+            if cmd[0] == "git":
+                raise subprocess.TimeoutExpired(cmd, 5)
+            return real_run(cmd, *args, **kwargs)
+
+        monkeypatch.setattr(help_search.subprocess, "run", hanging_git_run)
+        cmds = collect_metadata(bin_dir, use_cache=False)  # must not raise
+        names = {c.command for c in cmds}
+        assert "hug a" in names  # plain script still found
+        assert "hug wtc" not in names  # gated script stays honestly absent
+
+
 class TestSearchKeyword:
     """Keyword search fuzzy-matches against description + command name."""
 
