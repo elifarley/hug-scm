@@ -99,7 +99,7 @@ teardown() {
 @test "search_worktree: fails when terms split across fields with AND logic" {
   run bash -c 'source "$HUG_HOME/git-config/lib/hug-arrays" && search_worktree "/home/user/project" "feature-test" "project test" "AND"'
 
-  assert_success  # This should succeed because "project" matches path and "test" matches branch
+  assert_success # This should succeed because "project" matches path and "test" matches branch
 }
 
 @test "search_branch_line: matches whole line with single term" {

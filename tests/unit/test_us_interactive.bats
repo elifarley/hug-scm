@@ -7,12 +7,12 @@ setup() {
   require_hug
   TEST_REPO=$(create_test_repo)
   cd "$TEST_REPO"
-  
+
   # Create initial commit
   echo "initial" > README.md
   git add README.md
   git commit -q -m "Initial commit"
-  
+
   # Stage a file for testing
   echo "new content" > newfile.txt
   git add newfile.txt
@@ -24,12 +24,12 @@ teardown() {
 
 @test "hug us: mapfile correctly captures staged files" {
   # This test verifies that mapfile correctly captures staged files
-  
+
   # First verify the file is actually staged
   run git diff --cached --name-only
   assert_success
   assert_output "newfile.txt"
-  
+
   # Now test the exact pattern used in git-us
   run bash -c '
     staged_files=()
@@ -42,7 +42,7 @@ teardown() {
       echo "File: [$file]"
     done
   '
-  
+
   assert_success
   assert_output --partial "Count: 1"
   assert_output --partial "File: [newfile.txt]"
@@ -50,7 +50,7 @@ teardown() {
 
 @test "hug us: formatted options array is built correctly" {
   # Test that the formatted_options array is built correctly
-  
+
   run bash -c '
     source "$HUG_HOME/git-config/lib/hug-common"
     source "$HUG_HOME/git-config/lib/hug-git-kit"
@@ -82,16 +82,15 @@ teardown() {
       echo "Option: [$opt]"
     done
   '
-  
+
   assert_success
   assert_output --partial "Formatted count: 1"
   assert_output --partial "Option: [newfile.txt"
 }
 
-
 @test "hug us: handles edge case with empty array elements" {
   # Test defensive handling of potential empty elements
-  
+
   run bash -c '
     source "$HUG_HOME/git-config/lib/hug-common"
     source "$HUG_HOME/git-config/lib/hug-git-kit"
@@ -119,7 +118,7 @@ teardown() {
     # Should only have 2 elements (skipped the empty one)
     [[ ${#formatted_options[@]} -eq 2 ]] && echo "PASS" || echo "FAIL"
   '
-  
+
   assert_success
   assert_output --partial "Formatted count: 2"
   assert_output --partial "PASS"

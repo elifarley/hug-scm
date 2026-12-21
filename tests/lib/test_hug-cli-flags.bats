@@ -21,7 +21,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags sets dry_run=true for --dry-run" {
   # Act
   eval "$(parse_common_flags --dry-run arg1 arg2)"
-  
+
   # Assert
   assert_equal "$dry_run" "true"
   assert_equal "$1" "arg1"
@@ -31,7 +31,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags sets force=true for -f" {
   # Act
   eval "$(parse_common_flags -f arg1)"
-  
+
   # Assert
   assert_equal "$force" "true"
   assert_equal "${HUG_FORCE:-}" "true"
@@ -41,7 +41,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags sets force=true for --force" {
   # Act
   eval "$(parse_common_flags --force arg1)"
-  
+
   # Assert
   assert_equal "$force" "true"
   assert_equal "${HUG_FORCE:-}" "true"
@@ -51,7 +51,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags exports HUG_QUIET for --quiet" {
   # Act
   eval "$(parse_common_flags --quiet arg1)"
-  
+
   # Assert
   assert_equal "${HUG_QUIET:-}" "T"
   assert_equal "$1" "arg1"
@@ -60,7 +60,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles multiple flags" {
   # Act
   eval "$(parse_common_flags --dry-run -f --quiet arg1 arg2)"
-  
+
   # Assert
   assert_equal "$dry_run" "true"
   assert_equal "$force" "true"
@@ -73,7 +73,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles -- as separator" {
   # Act
   eval "$(parse_common_flags arg1 -- arg2 arg3)"
-  
+
   # Assert
   assert_equal "$1" "arg1"
   assert_equal "$2" "arg2"
@@ -83,7 +83,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags sets HUG_INTERACTIVE_FILE_SELECTION when -- is last arg" {
   # Act
   eval "$(parse_common_flags arg1 arg2 --)"
-  
+
   # Assert
   assert_equal "${HUG_INTERACTIVE_FILE_SELECTION:-}" "true"
   assert_equal "$1" "arg1"
@@ -94,7 +94,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles no arguments" {
   # Act
   eval "$(parse_common_flags)"
-  
+
   # Assert
   assert_equal "$#" "0"
 }
@@ -102,7 +102,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags preserves non-flag arguments" {
   # Act
   eval "$(parse_common_flags --dry-run file1.txt file2.txt)"
-  
+
   # Assert
   assert_equal "$dry_run" "true"
   assert_equal "$1" "file1.txt"
@@ -112,7 +112,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles flags interspersed with args" {
   # Act
   eval "$(parse_common_flags arg1 --dry-run arg2 -f arg3)"
-  
+
   # Assert
   assert_equal "$dry_run" "true"
   assert_equal "$force" "true"
@@ -124,7 +124,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles only -- as last argument" {
   # Act
   eval "$(parse_common_flags --)"
-  
+
   # Assert
   assert_equal "${HUG_INTERACTIVE_FILE_SELECTION:-}" "true"
   assert_equal "$#" "0"
@@ -133,10 +133,10 @@ teardown() {
 @test "hug-cli-flags: require_args passes with enough arguments" {
   # Arrange
   export HUG_DISABLE_GUM=true
-  
+
   # Act
   run require_args 2 3 "custom message"
-  
+
   # Assert
   assert_success
 }
@@ -144,7 +144,7 @@ teardown() {
 @test "hug-cli-flags: require_args fails with too few arguments" {
   # Arrange
   export HUG_DISABLE_GUM=true
-  
+
   # Act
   run bash -c "
     cd '$BATS_TEST_DIRNAME/../..'
@@ -154,7 +154,7 @@ teardown() {
     source 'git-config/lib/hug-cli-flags'
     require_args 3 1
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "requires at least 3 argument(s)"
@@ -163,7 +163,7 @@ teardown() {
 @test "hug-cli-flags: require_args uses custom error message" {
   # Arrange
   export HUG_DISABLE_GUM=true
-  
+
   # Act
   run bash -c "
     cd '$BATS_TEST_DIRNAME/../..'
@@ -173,7 +173,7 @@ teardown() {
     source 'git-config/lib/hug-cli-flags'
     require_args 2 1 'custom error message'
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "custom error message"
@@ -182,10 +182,10 @@ teardown() {
 @test "hug-cli-flags: require_args passes when actual equals required" {
   # Arrange
   export HUG_DISABLE_GUM=true
-  
+
   # Act
   run require_args 2 2
-  
+
   # Assert
   assert_success
 }
@@ -193,7 +193,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags sets browse_root=true for --browse-root" {
   # Act
   eval "$(parse_common_flags --browse-root)"
-  
+
   # Assert
   assert_equal "$browse_root" "true"
   assert_equal "${HUG_INTERACTIVE_FILE_SELECTION:-}" "true"
@@ -203,7 +203,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles --browse-root with other flags" {
   # Act
   eval "$(parse_common_flags --dry-run --browse-root -f)"
-  
+
   # Assert
   assert_equal "$dry_run" "true"
   assert_equal "$browse_root" "true"
@@ -222,7 +222,7 @@ teardown() {
     source 'git-config/lib/hug-cli-flags'
     eval \"\$(parse_common_flags --browse-root arg1 --)\"
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "cannot be used with explicit paths"
@@ -231,7 +231,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles --browse-root alone" {
   # Act
   eval "$(parse_common_flags --browse-root)"
-  
+
   # Assert
   assert_equal "$browse_root" "true"
   assert_equal "$#" "0"
@@ -248,7 +248,7 @@ teardown() {
     source 'git-config/lib/hug-cli-flags'
     eval \"\$(parse_common_flags --browse-root file.txt)\"
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "cannot be used with explicit paths"
@@ -257,7 +257,7 @@ teardown() {
 @test "hug-cli-flags: check_browse_root_no_paths passes when browse_root is false" {
   # Act
   run check_browse_root_no_paths false true
-  
+
   # Assert
   assert_success
 }
@@ -265,7 +265,7 @@ teardown() {
 @test "hug-cli-flags: check_browse_root_no_paths passes when no paths provided" {
   # Act
   run check_browse_root_no_paths true false
-  
+
   # Assert
   assert_success
 }
@@ -280,7 +280,7 @@ teardown() {
     source 'git-config/lib/hug-cli-flags'
     check_browse_root_no_paths true true
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "cannot be used with explicit paths"
@@ -289,7 +289,7 @@ teardown() {
 @test "hug-cli-flags: check_browse_root_no_paths passes when both flags are false" {
   # Act
   run check_browse_root_no_paths false false
-  
+
   # Assert
   assert_success
 }
@@ -299,7 +299,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles combined short options -fq" {
   # Act
   eval "$(parse_common_flags -fq arg1)"
-  
+
   # Assert
   assert_equal "$force" "true"
   assert_equal "${HUG_FORCE:-}" "true"
@@ -310,7 +310,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles combined short options -qf" {
   # Act
   eval "$(parse_common_flags -qf arg1 arg2)"
-  
+
   # Assert
   assert_equal "$force" "true"
   assert_equal "${HUG_FORCE:-}" "true"
@@ -322,7 +322,7 @@ teardown() {
 @test "hug-cli-flags: parse_common_flags handles -q short option for quiet" {
   # Act
   eval "$(parse_common_flags -q arg1)"
-  
+
   # Assert
   assert_equal "${HUG_QUIET:-}" "T"
   assert_equal "$1" "arg1"
@@ -339,7 +339,7 @@ teardown() {
     show_help() { echo 'Help text'; }
     eval \"\$(parse_common_flags -fqh arg1)\"
   "
-  
+
   # Assert
   assert_success
   assert_output "Help text"
@@ -471,7 +471,7 @@ teardown() {
 
 @test "hug-cli-flags: parse_common_flags fallback handles -y" {
   # Pass an unknown option to trigger the fallback path
-  eval "$(parse_common_flags -y --unknown-opt arg1 2>/dev/null)" || true
+  eval "$(parse_common_flags -y --unknown-opt arg1 2> /dev/null)" || true
 
   assert_equal "${HUG_YES:-}" "true"
 }
@@ -508,7 +508,11 @@ teardown() {
   # Actually exercise set -u: unset-parameter expansion inside would abort the subshell.
   # The assertion must live INSIDE the subshell — assignments there don't escape it,
   # so asserting outside would inspect an untouched array and pass vacuously.
-  ( set -u; eval "$(parse_common_flags_with_pathspecs)"; [[ ${#_pathspec_pathspecs[@]} -eq 0 ]] )
+  (
+    set -u
+    eval "$(parse_common_flags_with_pathspecs)"
+    [[ ${#_pathspec_pathspecs[@]} -eq 0 ]]
+  )
 }
 
 @test "hug-cli-flags: parse_common_flags_with_pathspecs: --picker is a reserved first token" {
@@ -847,11 +851,13 @@ teardown() {
   line="${line%%)*}"
   for t in ${line//|/ }; do matcher+=("$t"); done
 
-  opts="$(grep -m1 -oE -- '--options [a-z]+' "$lib")"; opts="${opts#--options }"
-  longs="$(grep -m1 -oE -- '--longoptions [a-z,-]+' "$lib")"; longs="${longs#--longoptions }"
+  opts="$(grep -m1 -oE -- '--options [a-z]+' "$lib")"
+  opts="${opts#--options }"
+  longs="$(grep -m1 -oE -- '--longoptions [a-z,-]+' "$lib")"
+  longs="${longs#--longoptions }"
   [[ -n "$opts$longs" ]] || fail "parse_common_flags getopt option lists not found"
   for ((i = 0; i < ${#opts}; i++)); do accepted+=("-${opts:i:1}"); done
-  IFS=',' read -ra long_arr <<<"$longs"
+  IFS=',' read -ra long_arr <<< "$longs"
   for t in "${long_arr[@]}"; do accepted+=("--$t"); done
 
   local -a missing_in_matcher=() phantom_in_matcher=()

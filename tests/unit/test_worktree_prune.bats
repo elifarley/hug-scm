@@ -18,8 +18,8 @@ setup() {
   git checkout main
 
   # Create some test worktrees
-  FEATURE_WT=$(git worktree add "${TEST_REPO}-wt-feature-1" feature-1 2>/dev/null && echo "${TEST_REPO}-wt-feature-1" || echo "")
-  HOTFIX_WT=$(git worktree add "${TEST_REPO}-wt-hotfix-1" hotfix-1 2>/dev/null && echo "${TEST_REPO}-wt-hotfix-1" || echo "")
+  FEATURE_WT=$(git worktree add "${TEST_REPO}-wt-feature-1" feature-1 2> /dev/null && echo "${TEST_REPO}-wt-feature-1" || echo "")
+  HOTFIX_WT=$(git worktree add "${TEST_REPO}-wt-hotfix-1" hotfix-1 2> /dev/null && echo "${TEST_REPO}-wt-hotfix-1" || echo "")
 
   # Verify worktrees were created
   if [[ -z "$FEATURE_WT" ]] || [[ ! -d "$FEATURE_WT" ]]; then
@@ -276,7 +276,7 @@ teardown() {
   assert_success
 
   # Repository should still be valid
-  git status >/dev/null
+  git status > /dev/null
   run git rev-parse --git-dir
   assert_success
 }

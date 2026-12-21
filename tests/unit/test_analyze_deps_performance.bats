@@ -80,7 +80,7 @@ teardown() {
   git add "shared.txt"
   git commit -m "add base"
 
-  for i in {1..10}; do  # Reduced from 15
+  for i in {1..10}; do # Reduced from 15
     echo "content $i" >> "shared.txt"
     echo "unique $i" > "unique${i}.txt"
     git add "shared.txt" "unique${i}.txt"

@@ -31,8 +31,8 @@ teardown() {
   git for-each-ref --format='%(refname:short)' refs/heads/ |
     grep -v '^main$' |
     grep -v '^hug-backups/' |
-    xargs -r git branch -D 2>/dev/null || true
-  
+    xargs -r git branch -D 2> /dev/null || true
+
   run hug bdel -f
   assert_success
   assert_output --partial "No other branches to delete"
@@ -50,13 +50,13 @@ teardown() {
   git commit -q -m "temp commit"
   git checkout -q main
   git merge -q --no-ff temp-feature -m "merge temp"
-  
+
   # Delete it
   run hug bdel temp-feature -f
   assert_success
   assert_output --partial "Deleted 1 branch"
   assert_output --partial "✓ temp-feature"
-  
+
   # Verify it's gone
   run git rev-parse --verify temp-feature
   assert_failure
@@ -69,13 +69,13 @@ teardown() {
   git add unmerged.txt
   git commit -q -m "unmerged commit"
   git checkout -q main
-  
+
   # Try to delete without force
   run bash -c "echo 'y' | hug bdel unmerged-feature 2>&1"
   assert_failure
   assert_output --partial "Failed to delete 1 branch"
   assert_output --partial "not fully merged"
-  
+
   # Verify it still exists
   run git rev-parse --verify unmerged-feature
   assert_success
@@ -88,13 +88,13 @@ teardown() {
   git add unmerged.txt
   git commit -q -m "unmerged commit"
   git checkout -q main
-  
+
   # Delete with force
   run hug bdel unmerged-feature --force
   assert_success
   assert_output --partial "Deleted 1 branch"
   assert_output --partial "✓ unmerged-feature"
-  
+
   # Verify it's gone
   run git rev-parse --verify unmerged-feature
   assert_failure
@@ -108,21 +108,21 @@ teardown() {
   git commit -q -m "feat 1"
   git checkout -q main
   git merge -q --no-ff feat-1 -m "merge feat-1"
-  
+
   git checkout -q -b feat-2
   echo "f2" > f2.txt
   git add f2.txt
   git commit -q -m "feat 2"
   git checkout -q main
   git merge -q --no-ff feat-2 -m "merge feat-2"
-  
+
   # Delete both
   run hug bdel feat-1 feat-2 -f
   assert_success
   assert_output --partial "Deleted 2 branches"
   assert_output --partial "✓ feat-1"
   assert_output --partial "✓ feat-2"
-  
+
   # Verify both are gone
   run git rev-parse --verify feat-1
   assert_failure
@@ -154,14 +154,14 @@ teardown() {
   git commit -q -m "temp commit"
   git checkout -q main
   git merge -q --no-ff temp-feature -m "merge temp"
-  
+
   # Dry run
   run hug bdel temp-feature --dry-run
   assert_success
   assert_output --partial "Dry run"
   assert_output --partial "Would delete 1 branch"
   assert_output --partial "temp-feature"
-  
+
   # Verify it still exists
   run git rev-parse --verify temp-feature
   assert_success
@@ -175,13 +175,13 @@ teardown() {
   git commit -q -m "temp commit"
   git checkout -q main
   git merge -q --no-ff temp-feature -m "merge temp"
-  
+
   # Cancel deletion
   run bash -c "echo 'n' | hug bdel temp-feature 2>&1"
   assert_failure
   assert_output --partial "About to delete 1 branch"
   assert_output --partial "Cancelled"
-  
+
   # Verify it still exists
   run git rev-parse --verify temp-feature
   assert_success
@@ -195,13 +195,13 @@ teardown() {
   git commit -q -m "temp commit"
   git checkout -q main
   git merge -q --no-ff temp-feature -m "merge temp"
-  
+
   # Delete with force (no confirmation)
   run hug bdel temp-feature --force
   assert_success
   assert_output --partial "Deleted 1 branch"
   refute_output --partial "About to delete"
-  
+
   # Verify it's gone
   run git rev-parse --verify temp-feature
   assert_failure
@@ -214,33 +214,33 @@ teardown() {
 @test "hug bdel: does not list backup branches in interactive mode" {
   # Create a backup branch
   git branch "hug-backups/2024-11/02-1234.feature"
-  
+
   # Create a regular branch
   git checkout -q -b regular-new-feature
   echo "regular" > regular.txt
   git add regular.txt
   git commit -q -m "regular commit"
   git checkout -q main
-  
+
   # In interactive mode, gum would be called with filtered list
   # We can't easily test gum interactively, but we can verify the filtering logic
   # by checking that backup branches are excluded from the branch list
-  
+
   # List all non-backup branches (excluding main)
   local -a non_backup_branches=()
   mapfile -t non_backup_branches < <(
     git for-each-ref --format='%(refname:short)' refs/heads/ |
-    grep -v '^hug-backups/' |
-    grep -v '^main$' || true
+      grep -v '^hug-backups/' |
+      grep -v '^main$' || true
   )
-  
+
   # List all branches including backups (excluding main)
   local -a all_branches=()
   mapfile -t all_branches < <(
     git for-each-ref --format='%(refname:short)' refs/heads/ |
-    grep -v '^main$' || true
+      grep -v '^main$' || true
   )
-  
+
   # Should have at least regular-new-feature in non-backup list
   local found_regular=false
   for branch in "${non_backup_branches[@]}"; do
@@ -250,7 +250,7 @@ teardown() {
     fi
   done
   [[ "$found_regular" == true ]]
-  
+
   # Should have backup in all branches list
   local found_backup=false
   for branch in "${all_branches[@]}"; do
@@ -260,7 +260,7 @@ teardown() {
     fi
   done
   [[ "$found_backup" == true ]]
-  
+
   # Backup should NOT be in non-backup list
   local backup_in_filtered=false
   for branch in "${non_backup_branches[@]}"; do
@@ -284,21 +284,21 @@ teardown() {
   git commit -q -m "merged commit"
   git checkout -q main
   git merge -q --no-ff merged-feat -m "merge merged"
-  
+
   git checkout -q -b unmerged-feat
   echo "unmerged" > unmerged.txt
   git add unmerged.txt
   git commit -q -m "unmerged commit"
   git checkout -q main
-  
+
   # Try to delete both (without force)
   run bash -c "echo 'y' | hug bdel merged-feat unmerged-feat 2>&1"
-  assert_success  # Partial success
+  assert_success # Partial success
   assert_output --partial "Deleted 1 branch"
   assert_output --partial "✓ merged-feat"
   assert_output --partial "Failed to delete 1 branch"
   assert_output --partial "✗ unmerged-feat"
-  
+
   # Verify merged is gone, unmerged still exists
   run git rev-parse --verify merged-feat
   assert_failure
@@ -318,12 +318,12 @@ teardown() {
   git commit -q -m "sub commit"
   git checkout -q main
   git merge -q --no-ff feature/sub-feature -m "merge sub"
-  
+
   # Delete it
   run hug bdel feature/sub-feature -f
   assert_success
   assert_output --partial "Deleted 1 branch"
-  
+
   # Verify it's gone
   run git rev-parse --verify feature/sub-feature
   assert_failure
@@ -337,13 +337,13 @@ teardown() {
   git commit -q -m "single commit"
   git checkout -q main
   git merge -q --no-ff single-feat -m "merge single"
-  
+
   # Delete single branch
   run hug bdel single-feat -f
   assert_success
   assert_output --partial "Deleted 1 branch"
   refute_output --partial "branches"
-  
+
   # Create and merge multiple branches
   git checkout -q -b feat-a
   echo "a" > a.txt
@@ -351,14 +351,14 @@ teardown() {
   git commit -q -m "a"
   git checkout -q main
   git merge -q --no-ff feat-a -m "merge a"
-  
+
   git checkout -q -b feat-b
   echo "b" > b.txt
   git add b.txt
   git commit -q -m "b"
   git checkout -q main
   git merge -q --no-ff feat-b -m "merge b"
-  
+
   # Delete multiple branches
   run hug bdel feat-a feat-b -f
   assert_success
@@ -415,12 +415,12 @@ teardown() {
   # which causes select_branches() to return non-zero, triggering the
   # "No branches selected." message from git-bdel.
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Simulate user cancellation (Ctrl+C or ESC)
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Simulate user cancellation (Ctrl+C or ESC)
 
   run hug bdel
-  assert_success  # git-bdel exits 0 when user cancels selection (graceful)
-  assert_output --partial "No branches selected."  # Printed by git-bdel when select_branches fails
-  refute_output --partial "unbound variable"  # Regression test for previous bash variable bug
+  assert_success                                  # git-bdel exits 0 when user cancels selection (graceful)
+  assert_output --partial "No branches selected." # Printed by git-bdel when select_branches fails
+  refute_output --partial "unbound variable"      # Regression test for previous bash variable bug
 
   teardown_gum_mock
 }
@@ -430,7 +430,7 @@ teardown() {
   git for-each-ref --format='%(refname:short)' refs/heads/ |
     grep -v '^main$' |
     grep -v '^hug-backups/' |
-    xargs -r git branch -D 2>/dev/null || true
+    xargs -r git branch -D 2> /dev/null || true
 
   # TIP: Even with gum mock, the command logic runs normally.
   # When no branches are available, git-bdel prints "No other branches to delete"
@@ -439,7 +439,7 @@ teardown() {
   # The early return in git-bdel (lines 87-105) checks for available branches
   # and exits with 0 if none exist, never reaching select_branches().
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Simulate cancellation
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Simulate cancellation
 
   run hug bdel
   assert_success
@@ -472,7 +472,7 @@ teardown() {
   # filter_branches executes without crashing. The explicit assertions below
   # verify the filtering logic works correctly.
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Simulate cancellation
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Simulate cancellation
 
   run hug bdel
   assert_success
@@ -487,8 +487,8 @@ teardown() {
   local -a available_branches=()
   mapfile -t available_branches < <(
     git for-each-ref --format='%(refname:short)' refs/heads/ |
-    grep -v '^hug-backups/' |
-    grep -v '^main$' || true
+      grep -v '^hug-backups/' |
+      grep -v '^main$' || true
   )
 
   # Should find regular-feature but not backup
@@ -525,7 +525,7 @@ teardown() {
   # This test verifies the integration: git-bdel -> select_branches -> gum mock
   # ensures current branch exclusion works end-to-end.
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Simulate cancellation
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Simulate cancellation
 
   run hug bdel
   assert_success
@@ -569,7 +569,7 @@ teardown() {
   # selecting a branch and inspecting the result). We're verifying that the
   # code path executes without crashing. If ordering broke, other tests would fail.
   setup_gum_mock
-  export HUG_TEST_GUM_INPUT_RETURN_CODE=1  # Simulate cancellation
+  export HUG_TEST_GUM_INPUT_RETURN_CODE=1 # Simulate cancellation
 
   run hug bdel
   assert_success

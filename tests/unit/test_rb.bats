@@ -28,7 +28,7 @@ teardown() {
 
 # Helper: count hug-backups/* branches.
 count_backups() {
-  git for-each-ref --format='%(refname:short)' 'refs/heads/hug-backups/**' 2>/dev/null | wc -l
+  git for-each-ref --format='%(refname:short)' 'refs/heads/hug-backups/**' 2> /dev/null | wc -l
 }
 
 # -----------------------------------------------------------------------------
@@ -71,7 +71,7 @@ count_backups() {
   assert_output --partial "hug a --"
   assert_output --partial "x.txt"
   # Abort the paused rebase so teardown can clean up.
-  git rebase --abort 2>/dev/null || true
+  git rebase --abort 2> /dev/null || true
 }
 
 @test "rb: modify/delete conflict offers only stage 2 (rbc-other) plus manual recovery" {
@@ -101,7 +101,7 @@ count_backups() {
   assert_output --partial "hug rba"
   refute_output --partial "rbc-current"
   refute_output --partial "--theirs"
-  git rebase --abort 2>/dev/null || true
+  git rebase --abort 2> /dev/null || true
 }
 
 @test "rb: apply-backend conflict gets stage-and-continue guidance, no side-pickers" {
@@ -125,7 +125,7 @@ count_backups() {
   assert_output --partial "x.txt"
   refute_output --partial "rbc-current"
   refute_output --partial "rbc-other"
-  git rebase --abort 2>/dev/null || true
+  git rebase --abort 2> /dev/null || true
   git config --local --unset rebase.backend
 }
 
@@ -232,7 +232,7 @@ count_backups() {
   git checkout -q -b picky main
   # Cherry-pick feature's commit (which ADDS x.txt) onto main's conflicting
   # version: add/add conflict, CHERRY_PICK_HEAD present, no rebase state.
-  git cherry-pick "$(git rev-parse feature)" >/dev/null 2>&1 || true
+  git cherry-pick "$(git rev-parse feature)" > /dev/null 2>&1 || true
   [[ -e "$(git rev-parse --git-path CHERRY_PICK_HEAD)" ]]
   [[ -n "$(git diff --name-only --diff-filter=U)" ]]
 
@@ -245,7 +245,7 @@ count_backups() {
   refute_output --partial "hug rba"
   refute_output --partial "rbc-current"
   refute_output --partial "rbc-other"
-  git cherry-pick --abort 2>/dev/null || true
+  git cherry-pick --abort 2> /dev/null || true
 }
 
 @test "rb: a paused standalone revert is reported as a refused-to-start rebase" {
@@ -260,7 +260,7 @@ count_backups() {
   git commit -q -m "add r"
   echo "changed" > r.txt
   git commit -q -am "change r"
-  git revert --no-edit HEAD~1 >/dev/null 2>&1 || true
+  git revert --no-edit HEAD~1 > /dev/null 2>&1 || true
   [[ -e "$(git rev-parse --git-path REVERT_HEAD)" ]]
   [[ -n "$(git diff --name-only --diff-filter=U)" ]]
 
@@ -271,7 +271,7 @@ count_backups() {
   refute_output --partial "The rebase stopped in a state Hug does not guide"
   refute_output --partial "hug rbc"
   refute_output --partial "hug rba"
-  git revert --abort 2>/dev/null || true
+  git revert --abort 2> /dev/null || true
 }
 
 @test "rb: a paused standalone merge is reported as a refused-to-start rebase" {
@@ -285,7 +285,7 @@ count_backups() {
   git checkout -q -b merge-b main
   echo "bbb" > x.txt
   git commit -q -am "merge-b side"
-  git merge --no-edit merge-a >/dev/null 2>&1 || true
+  git merge --no-edit merge-a > /dev/null 2>&1 || true
   [[ -e "$(git rev-parse --git-path MERGE_HEAD)" ]]
   [[ -n "$(git diff --name-only --diff-filter=U)" ]]
 
@@ -296,7 +296,7 @@ count_backups() {
   refute_output --partial "The rebase stopped in a state Hug does not guide"
   refute_output --partial "hug rbc"
   refute_output --partial "hug rba"
-  git merge --abort 2>/dev/null || true
+  git merge --abort 2> /dev/null || true
 }
 
 @test "rb: contradictory operation markers keep the generic unsupported warning" {
@@ -313,7 +313,7 @@ count_backups() {
   git checkout -q -b merge-b main
   echo "bbb" > x.txt
   git commit -q -am "merge-b side"
-  git merge --no-edit merge-a >/dev/null 2>&1 || true
+  git merge --no-edit merge-a > /dev/null 2>&1 || true
   : > "$(git rev-parse --git-path CHERRY_PICK_HEAD)"
 
   run hug rb main -f
@@ -323,7 +323,7 @@ count_backups() {
   refute_output --partial "standalone"
   refute_output --partial "hug rbc"
   refute_output --partial "hug rba"
-  git merge --abort 2>/dev/null || true
+  git merge --abort 2> /dev/null || true
 }
 
 @test "rb: recreated-merge conflict guidance offers both side-pickers plus manual recovery" {
@@ -342,7 +342,7 @@ count_backups() {
   git checkout -q -b rb-topic main
   printf 'T1\n' > s.txt
   git commit -q -am "t1"
-  git merge --no-edit rb-side >/dev/null 2>&1 || true
+  git merge --no-edit rb-side > /dev/null 2>&1 || true
   printf 'merged\n' > s.txt
   git add s.txt
   git commit -q -m "merge: combine"
@@ -361,7 +361,7 @@ count_backups() {
   assert_output --partial "--ours"
   assert_output --partial "hug rbc"
   assert_output --partial "hug rba"
-  git rebase --abort 2>/dev/null || true
+  git rebase --abort 2> /dev/null || true
   git config --local --unset rebase.rebaseMerges
 }
 
@@ -428,9 +428,9 @@ count_backups() {
 
 @test "rb: two runs under the same HUG_FAKE_CLOCK produce distinct backups" {
   git checkout -q feature
-  hug rb main -y >/dev/null 2>&1
+  hug rb main -y > /dev/null 2>&1
   # Rewind feature to its pre-rebase state and re-run in the same clock minute.
-  git reset --hard HEAD@{1} >/dev/null 2>&1 || git reset --hard feature >/dev/null 2>&1 || true
+  git reset --hard HEAD@{1} > /dev/null 2>&1 || git reset --hard feature > /dev/null 2>&1 || true
   # Re-create the feature commit so there's something to rebase again.
   git checkout -q -B feature main
   echo "y" > y.txt
@@ -467,7 +467,7 @@ count_backups() {
   assert_failure
   assert_output --partial "A rebase is already in progress"
   [[ "$(count_backups)" -eq 0 ]]
-  rmdir .git/rebase-merge 2>/dev/null || true
+  rmdir .git/rebase-merge 2> /dev/null || true
 }
 
 @test "rb: refuses on rebase-apply backend, creates no backup" {
@@ -499,7 +499,7 @@ count_backups() {
   git add x.txt
   git commit -q -m "main side"
 
-  git am "$patch" >/dev/null 2>&1 || true
+  git am "$patch" > /dev/null 2>&1 || true
   local apply_dir
   apply_dir=$(git rev-parse --git-path rebase-apply)
   [[ -d "$apply_dir" ]]
@@ -510,7 +510,7 @@ count_backups() {
   assert_output --partial "git am --abort"
   refute_output --partial "hug rbc"
   [[ "$(count_backups)" -eq 0 ]]
-  git am --abort >/dev/null 2>&1 || true
+  git am --abort > /dev/null 2>&1 || true
 }
 
 @test "rb: refuses when apply state has no marker; directs to git status, no backup" {

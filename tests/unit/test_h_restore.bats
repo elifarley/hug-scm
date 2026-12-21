@@ -22,7 +22,7 @@ teardown() {
 @test "restore --back is a soft reset (changes stay staged)" {
   original_head=$(git rev-parse HEAD)
 
-  hug h back 1 --force                             # HEAD back 1, changes staged
+  hug h back 1 --force # HEAD back 1, changes staged
   run hug h restore "$original_head" --back -y
   assert_success
   [ "$(git rev-parse HEAD)" = "$original_head" ]
@@ -56,11 +56,11 @@ teardown() {
 }
 
 @test "restore: forward (descendant) target MOVES HEAD (no short-circuit no-op)" {
-  hug h back 2 --force                              # HEAD now 2 behind
-  ahead=$(git rev-parse "HEAD@{1}")                 # a descendant of current HEAD
+  hug h back 2 --force              # HEAD now 2 behind
+  ahead=$(git rev-parse "HEAD@{1}") # a descendant of current HEAD
   run hug h restore "$ahead" --back -y
   assert_success
-  [ "$(git rev-parse HEAD)" = "$ahead" ]            # moved forward — NOT 'Already at'
+  [ "$(git rev-parse HEAD)" = "$ahead" ] # moved forward — NOT 'Already at'
   refute_output --partial "Already at"
 }
 
@@ -112,7 +112,7 @@ teardown() {
 # -----------------------------------------------------------------------------
 
 @test "restore --rewind on dirty tracked tree + -y -> refused exit 3" {
-  echo "edit" >> feature1.txt              # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   # Use HEAD~1, not HEAD — HEAD triggers the exact-SHA no-op (exit 0) before
   # the tier escalation, preventing us from testing the danger gate.
   run hug h restore "$(git rev-parse HEAD~1)" --rewind -y
@@ -120,7 +120,7 @@ teardown() {
 }
 
 @test "restore --rewind on dirty tree + -f -> proceeds" {
-  echo "edit" >> feature1.txt              # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   run hug h restore "$(git rev-parse HEAD~1)" --rewind -f
   assert_success
   [ "$(git rev-parse HEAD)" != "$(git rev-parse HEAD~1)" ]
@@ -129,7 +129,7 @@ teardown() {
 @test "restore --back on dirty tree + -y -> proceeds (soft preserves)" {
   hug h back 1 --force
   target=$(git rev-parse HEAD@{1})
-  echo "edit" >> feature1.txt              # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   run hug h restore "$target" --back -y
   assert_success
   [ "$(git rev-parse HEAD)" = "$target" ]
@@ -138,7 +138,7 @@ teardown() {
 @test "restore --undo on dirty tree + -y -> proceeds (mixed preserves)" {
   hug h back 1 --force
   target=$(git rev-parse HEAD@{1})
-  echo "edit" >> feature1.txt              # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   run hug h restore "$target" --undo -y
   assert_success
   [ "$(git rev-parse HEAD)" = "$target" ]
@@ -147,7 +147,7 @@ teardown() {
 @test "restore --rollback on dirty tree + -y -> proceeds (keep preserves)" {
   hug h back 1 --force
   target=$(git rev-parse HEAD@{1})
-  echo "edit" >> feature1.txt              # tracked, unstaged
+  echo "edit" >> feature1.txt # tracked, unstaged
   run hug h restore "$target" --rollback -y
   assert_success
   [ "$(git rev-parse HEAD)" = "$target" ]

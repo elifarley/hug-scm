@@ -142,7 +142,7 @@ teardown() {
   assert_success
   # If upstream exists, it should match origin/*; if not, output should be empty
   local upstream
-  upstream=$(git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2>/dev/null || echo "")
+  upstream=$(git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2> /dev/null || echo "")
   assert_output "$upstream"
 }
 

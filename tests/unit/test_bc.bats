@@ -9,19 +9,19 @@ setup() {
   require_hug
   TEST_REPO=$(create_test_repo)
   cd "$TEST_REPO"
-  
+
   # Create some commits for testing
   echo "file1" > file1.txt
   git add file1.txt
   git commit -m "First commit"
-  
+
   echo "file2" > file2.txt
   git add file2.txt
   git commit -m "Second commit"
-  
+
   # Create a tag for testing
   git tag v1.0.0
-  
+
   echo "file3" > file3.txt
   git add file3.txt
   git commit -m "Third commit"
@@ -47,14 +47,14 @@ teardown() {
   # Get current branch before creating new one
   original_branch=$(git branch --show-current)
   original_commit=$(git rev-parse HEAD)
-  
+
   run hug bc new-feature
   assert_success
-  
+
   # Verify we're on the new branch
   current=$(git branch --show-current)
   [ "$current" = "new-feature" ]
-  
+
   # Verify it points to the original HEAD
   feature_commit=$(git rev-parse HEAD)
   [ "$feature_commit" = "$original_commit" ]
@@ -69,56 +69,56 @@ teardown() {
 @test "hug bc --no-switch <branch>: creates without switching" {
   original_branch=$(git branch --show-current)
   original_commit=$(git rev-parse HEAD)
-  
+
   run hug bc --no-switch new-feature-no-switch
   assert_success
   assert_output --partial "Created branch 'new-feature-no-switch' from HEAD"
-  
+
   # Verify still on original branch
   current=$(git branch --show-current)
   [ "$current" = "$original_branch" ]
-  
+
   # Verify branch exists and points to original HEAD
-  git show-ref --verify "refs/heads/new-feature-no-switch" >/dev/null
+  git show-ref --verify "refs/heads/new-feature-no-switch" > /dev/null
   branch_commit=$(git rev-parse new-feature-no-switch)
   [ "$branch_commit" = "$original_commit" ]
 }
 
 @test "hug bc --no-switch --point-to <commit> <branch>: creates from commit without switching" {
   first_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   original_branch=$(git branch --show-current)
   run hug bc --no-switch --point-to "$first_commit" feature-from-first-no-switch
   assert_success
   assert_output --partial "Created branch 'feature-from-first-no-switch' pointing to"
-  
+
   # Verify still on original branch
   current=$(git branch --show-current)
   [ "$current" = "$original_branch" ]
-  
+
   # Verify branch exists and points to first commit
-  git show-ref --verify "refs/heads/feature-from-first-no-switch" >/dev/null
+  git show-ref --verify "refs/heads/feature-from-first-no-switch" > /dev/null
   branch_commit=$(git rev-parse feature-from-first-no-switch)
   [ "$branch_commit" = "$first_commit" ]
 }
 
 @test "hug bc --no-switch --point-to <tag>: auto-generates name without switching" {
   original_branch=$(git branch --show-current)
-  
+
   run hug bc --no-switch --point-to v1.0.0
   assert_success
   assert_output --partial "Auto-generated branch name:"
   assert_output --partial ".branch."
   assert_output --partial "Created branch"
-  
+
   # Verify still on original branch
   current=$(git branch --show-current)
   [ "$current" = "$original_branch" ]
-  
+
   # Verify generated branch exists and points to tag
   new_branch=$(git branch | grep ".branch\." | head -1 | xargs)
   [ -n "$new_branch" ]
-  git show-ref --verify "refs/heads/$new_branch" >/dev/null
+  git show-ref --verify "refs/heads/$new_branch" > /dev/null
   tag_commit=$(git rev-parse v1.0.0)
   branch_commit=$(git rev-parse "$new_branch")
   [ "$branch_commit" = "$tag_commit" ]
@@ -127,7 +127,7 @@ teardown() {
 @test "hug bc --no-switch: fails if branch exists" {
   git checkout -b existing-no-switch
   git switch -
-  
+
   run hug bc --no-switch existing-no-switch
   assert_failure
   assert_output --partial "already exists"
@@ -139,16 +139,16 @@ teardown() {
   # auto-named calls land in the same minute and the collision path fires.
   export HUG_FAKE_CLOCK=946684800
   original_branch=$(git branch --show-current)
-  
+
   # First create to cause potential conflict (but with seconds uniqueness)
   run hug bc --no-switch --point-to v1.0.0
   first_branch=$(git branch | grep ".branch\." | head -1 | xargs)
-  
+
   # Second should generate unique (with seconds)
   run hug bc --no-switch --point-to v1.0.0
   assert_success
   assert_output --partial "Generated name existed; using"
-  
+
   second_branch=$(git branch | grep ".branch\." | tail -1 | xargs)
   [ "$second_branch" != "$first_branch" ]
   [ -n "$second_branch" ]
@@ -161,14 +161,14 @@ teardown() {
 @test "hug bc --point-to <commit> <branch>: creates branch from specific commit" {
   # Get the first commit hash
   first_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   run hug bc --point-to "$first_commit" feature-from-first
   assert_success
-  
+
   # Verify we're on the new branch
   current=$(git branch --show-current)
   [ "$current" = "feature-from-first" ]
-  
+
   # Verify it points to the first commit
   branch_commit=$(git rev-parse HEAD)
   [ "$branch_commit" = "$first_commit" ]
@@ -177,11 +177,11 @@ teardown() {
 @test "hug bc --point-to <tag> <branch>: creates branch from tag" {
   run hug bc --point-to v1.0.0 feature-from-tag
   assert_success
-  
+
   # Verify we're on the new branch
   current=$(git branch --show-current)
   [ "$current" = "feature-from-tag" ]
-  
+
   # Verify it points to the tagged commit
   tag_commit=$(git rev-parse v1.0.0)
   branch_commit=$(git rev-parse HEAD)
@@ -191,24 +191,24 @@ teardown() {
 @test "hug bc --point-to <branch> <new-branch>: creates branch from another branch" {
   # Get current branch
   original_branch=$(git branch --show-current)
-  
+
   # Create a test branch
   git checkout -b source-branch
   echo "source" > source.txt
   git add source.txt
   git commit -m "Source commit"
   source_commit=$(git rev-parse HEAD)
-  
+
   # Switch back to original
   git switch "$original_branch"
-  
+
   # Create new branch from source-branch
   run hug bc --point-to source-branch target-branch
   assert_success
-  
+
   current=$(git branch --show-current)
   [ "$current" = "target-branch" ]
-  
+
   # Verify it points to source-branch
   target_commit=$(git rev-parse HEAD)
   [ "$target_commit" = "$source_commit" ]
@@ -216,13 +216,13 @@ teardown() {
 
 @test "hug bc <branch> --point-to <commit>: flag can come after branch name" {
   first_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   run hug bc my-feature --point-to "$first_commit"
   assert_success
-  
+
   current=$(git branch --show-current)
   [ "$current" = "my-feature" ]
-  
+
   branch_commit=$(git rev-parse HEAD)
   [ "$branch_commit" = "$first_commit" ]
 }
@@ -246,12 +246,12 @@ teardown() {
 @test "hug bc --point-to <branch>: generates branch name with .copy suffix" {
   # Get current branch
   current_branch=$(git branch --show-current)
-  
+
   run hug bc --point-to "$current_branch"
   assert_success
   assert_output --partial "Auto-generated branch name:"
   assert_output --partial ".copy."
-  
+
   # Verify the pattern: <branch>.copy.YYYYMMDD-HHMM
   new_branch=$(git branch --show-current)
   [[ "$new_branch" =~ ^${current_branch}\.copy\.[0-9]{8}-[0-9]{4}$ ]]
@@ -262,7 +262,7 @@ teardown() {
   assert_success
   assert_output --partial "Auto-generated branch name:"
   assert_output --partial ".branch."
-  
+
   # Verify the pattern: <tag>.branch.YYYYMMDD-HHMM
   current=$(git branch --show-current)
   [[ "$current" =~ ^v1\.0\.0\.branch\.[0-9]{8}-[0-9]{4}$ ]]
@@ -271,13 +271,13 @@ teardown() {
 @test "hug bc --point-to <commit-hash>: generates branch name with short hash" {
   first_commit=$(git rev-list --max-parents=0 HEAD)
   short_hash=$(git rev-parse --short=7 "$first_commit")
-  
+
   run hug bc --point-to "$first_commit"
   assert_success
   assert_output --partial "Auto-generated branch name:"
   assert_output --partial "$short_hash"
   assert_output --partial ".branch."
-  
+
   # Verify the pattern: <short-hash>.branch.YYYYMMDD-HHMM
   current=$(git branch --show-current)
   [[ "$current" =~ ^${short_hash}\.branch\.[0-9]{8}-[0-9]{4}$ ]]
@@ -286,15 +286,15 @@ teardown() {
 @test "hug bc --point-to <commit-hash>: works with short hash input" {
   first_commit=$(git rev-list --max-parents=0 HEAD)
   short_hash=$(git rev-parse --short=7 "$first_commit")
-  
+
   run hug bc --point-to "$short_hash"
   assert_success
   assert_output --partial "Auto-generated branch name:"
-  
+
   # Should still generate a valid branch name
   current=$(git branch --show-current)
   [[ "$current" =~ \.branch\.[0-9]{8}-[0-9]{4}$ ]]
-  
+
   # Verify it points to the correct commit
   branch_commit=$(git rev-parse HEAD)
   [ "$branch_commit" = "$first_commit" ]
@@ -302,10 +302,10 @@ teardown() {
 
 @test "hug bc --point-to with auto-name: points to correct commit" {
   tag_commit=$(git rev-parse v1.0.0)
-  
+
   run hug bc --point-to v1.0.0
   assert_success
-  
+
   # Verify the branch points to the tag commit
   branch_commit=$(git rev-parse HEAD)
   [ "$branch_commit" = "$tag_commit" ]
@@ -330,7 +330,7 @@ teardown() {
 @test "hug bc: works with branch names containing special characters" {
   run hug bc feature/my-new-feature
   assert_success
-  
+
   current=$(git branch --show-current)
   [ "$current" = "feature/my-new-feature" ]
 }
@@ -365,8 +365,8 @@ teardown() {
 
   # Both branches exist and are distinct (the suffix made the second unique).
   [ "$first_branch" != "$second_branch" ]
-  git show-ref --verify "refs/heads/$first_branch" >/dev/null
-  git show-ref --verify "refs/heads/$second_branch" >/dev/null
+  git show-ref --verify "refs/heads/$first_branch" > /dev/null
+  git show-ref --verify "refs/heads/$second_branch" > /dev/null
 }
 
 @test "hug bc --point-to: year/month boundary — minute prefix stays consistent" {
@@ -403,11 +403,11 @@ teardown() {
   cd /tmp
   mkdir -p /tmp/not-a-repo-$$
   cd /tmp/not-a-repo-$$
-  
+
   run hug bc test-branch
   assert_failure
   assert_output --partial "Not in a Git or Mercurial repository"
-  
+
   cd /tmp
   rm -rf /tmp/not-a-repo-$$
 }
@@ -420,7 +420,7 @@ teardown() {
   # Create a branch
   git checkout -b existing-branch
   git switch -
-  
+
   # Try to create the same branch again
   run hug bc existing-branch
   assert_failure
@@ -431,14 +431,14 @@ teardown() {
   # Get commits
   head_commit=$(git rev-parse HEAD)
   first_commit=$(git rev-list --max-parents=0 HEAD)
-  
+
   # Verify they're different
   [ "$head_commit" != "$first_commit" ]
-  
+
   # Create branch from first commit
   run hug bc --point-to "$first_commit" from-first
   assert_success
-  
+
   branch_commit=$(git rev-parse HEAD)
   [ "$branch_commit" = "$first_commit" ]
   [ "$branch_commit" != "$head_commit" ]

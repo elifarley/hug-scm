@@ -55,7 +55,7 @@ validate_json() {
 }
 
 @test "hug analyze co-changes --json: can be piped to jq" {
-  command -v jq >/dev/null || skip "jq not installed"
+  command -v jq > /dev/null || skip "jq not installed"
 
   run bash -c "hug analyze co-changes file1.txt --json | jq -r '.target_file'"
 
@@ -105,7 +105,7 @@ validate_json() {
 }
 
 @test "hug analyze expert --json: can be piped to jq" {
-  command -v jq >/dev/null || skip "jq not installed"
+  command -v jq > /dev/null || skip "jq not installed"
 
   run bash -c "hug analyze expert README.md --json | jq -r '.file'"
 
@@ -146,7 +146,7 @@ validate_json() {
 }
 
 @test "hug stats file --json: can be piped to jq" {
-  command -v jq >/dev/null || skip "jq not installed"
+  command -v jq > /dev/null || skip "jq not installed"
 
   run bash -c "hug stats file README.md --json | jq -r '.file'"
 
@@ -190,7 +190,7 @@ validate_json() {
 }
 
 @test "hug analyze activity --json: can be piped to jq" {
-  command -v jq >/dev/null || skip "jq not installed"
+  command -v jq > /dev/null || skip "jq not installed"
 
   run bash -c "hug analyze activity --by-hour --json | jq -r '.analysis.type'"
 

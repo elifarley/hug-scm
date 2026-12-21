@@ -23,7 +23,7 @@ teardown() {
 }
 
 # Resolve HUG_HOME for child shells (BATS subshells don't inherit it).
-_HUG_HOME="${HUG_HOME:-$(hug rev-parse --hug-home 2>/dev/null)}"
+_HUG_HOME="${HUG_HOME:-$(hug rev-parse --hug-home 2> /dev/null)}"
 
 # -----------------------------------------------------------------------------
 # rb_assert_no_rebase_in_progress — D7 guard
@@ -100,7 +100,7 @@ _HUG_HOME="${HUG_HOME:-$(hug rev-parse --hug-home 2>/dev/null)}"
   declare -A stop=()
   local status=0
   { GIT_DIR="$BATS_TEST_TMPDIR/no-such-git" rebase_read_stop "$BATS_TEST_TMPDIR/failure-unmerged" stop; } \
-    2>"$BATS_TEST_TMPDIR/reader.err" || status=$?
+    2> "$BATS_TEST_TMPDIR/reader.err" || status=$?
   [[ "$status" -eq 1 ]]
   grep -q "Cannot read" "$BATS_TEST_TMPDIR/reader.err"
   # Nothing classified: the array keeps only its reset defaults.
@@ -225,7 +225,7 @@ _side_state_linked_checkout() {
   printf 'main\n' > first.txt
   git commit -q -am "main version"
 
-  hug wtc side-state -y >/dev/null 2>&1
+  hug wtc side-state -y > /dev/null 2>&1
   local linked
   linked=$(hug wtl --path-only side-state)
   if [[ -z "$linked" || ! -d "$linked/nested" ]]; then
@@ -271,7 +271,7 @@ _stop_fixture_repo() {
   printf 'main\n' > "$root/first.txt"
   git -C "$root" commit -q -am "main version"
   git -C "$root" checkout -q side
-  git -C "$root/nested" rebase --merge main >/dev/null 2>&1 || true
+  git -C "$root/nested" rebase --merge main > /dev/null 2>&1 || true
   # git-path may answer relative to the queried directory, so the existence
   # check must run from THAT directory (same rule the reader itself follows).
   (
@@ -306,7 +306,7 @@ _stop_fixture_repo() {
 @test "rb_assert_no_rebase_in_progress: blocks from the linked worktree's nested subdir" {
   local linked
   linked=$(_side_state_linked_checkout)
-  git -C "$linked/nested" rebase --merge main >/dev/null 2>&1 || true
+  git -C "$linked/nested" rebase --merge main > /dev/null 2>&1 || true
 
   run bash -c "
     . '$_HUG_HOME/git-config/lib/hug-common'
@@ -363,7 +363,7 @@ _stop_fixture_repo() {
   mkdir -p "$apply_dir"
   : > "$apply_dir/rebasing"
   declare -A stop=()
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>/dev/null
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> /dev/null
   [[ ${stop[kind]} == apply-rebase ]]
   [[ ${stop[verified_step]} == false ]]
   [[ ${stop[drop_empty]} == false ]]
@@ -376,7 +376,7 @@ _stop_fixture_repo() {
   mkdir -p "$apply_dir"
   : > "$apply_dir/applying"
   declare -A stop=()
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>/dev/null
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> /dev/null
   [[ ${stop[kind]} == am ]]
   rm -rf "$apply_dir"
 }
@@ -386,7 +386,7 @@ _stop_fixture_repo() {
   apply_dir=$(git rev-parse --git-path rebase-apply)
   mkdir -p "$apply_dir"
   declare -A stop=()
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>"$BATS_TEST_TMPDIR/reader.err"
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> "$BATS_TEST_TMPDIR/reader.err"
   [[ ${stop[kind]} == unsupported ]]
   grep -q "$apply_dir" "$BATS_TEST_TMPDIR/reader.err"
   grep -q "git status" "$BATS_TEST_TMPDIR/reader.err"
@@ -400,7 +400,7 @@ _stop_fixture_repo() {
   : > "$apply_dir/rebasing"
   : > "$apply_dir/applying"
   declare -A stop=()
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>"$BATS_TEST_TMPDIR/reader.err"
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> "$BATS_TEST_TMPDIR/reader.err"
   [[ ${stop[kind]} == unsupported ]]
   grep -q "git status" "$BATS_TEST_TMPDIR/reader.err"
   rm -rf "$apply_dir"
@@ -414,7 +414,7 @@ _stop_fixture_repo() {
   apply_dir=$(git rev-parse --git-path rebase-apply)
   mkdir -p "$merge_dir" "$apply_dir"
   declare -A stop=()
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>"$BATS_TEST_TMPDIR/reader.err"
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> "$BATS_TEST_TMPDIR/reader.err"
   [[ ${stop[kind]} == unsupported ]]
   grep -q "$apply_dir" "$BATS_TEST_TMPDIR/reader.err"
   grep -q "git status" "$BATS_TEST_TMPDIR/reader.err"
@@ -468,7 +468,7 @@ _stop_fixture_repo() {
 
   : > "$mh"
   : > "$cp"
-  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2>"$BATS_TEST_TMPDIR/reader.err"
+  { rebase_read_stop "$BATS_TEST_TMPDIR/unmerged" stop; } 2> "$BATS_TEST_TMPDIR/reader.err"
   [[ ${stop[kind]} == unsupported ]]
   grep -q "git status" "$BATS_TEST_TMPDIR/reader.err"
   rm -f "$mh" "$cp"
@@ -481,9 +481,11 @@ _stop_fixture_repo() {
   # parser must be byte-safe (LC_ALL=C) in every locale, including C.UTF-8.
   local snap="$BATS_TEST_TMPDIR/odd-bytes-snapshot"
   local oid=0123456789012345678901234567890123456789
-  { printf '100644 %s 1\tp\xc3\0' "$oid"
+  {
+    printf '100644 %s 1\tp\xc3\0' "$oid"
     printf '100644 %s 2\tp\xc3\0' "$oid"
-    printf '100644 %s 3\tp\xc3\0' "$oid"; } > "$snap"
+    printf '100644 %s 3\tp\xc3\0' "$oid"
+  } > "$snap"
 
   declare -a paths=() modes=() oids=()
   LC_ALL=C.UTF-8 rbc_select_entries "$snap" 3 40 paths modes oids

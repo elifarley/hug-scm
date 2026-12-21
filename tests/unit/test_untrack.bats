@@ -38,7 +38,7 @@ setup() {
   assert_success
   refute_output --partial "secret.conf"
   refute_output --partial "config.local.json"
-  assert_output --partial "public.txt"  # Should still be tracked
+  assert_output --partial "public.txt" # Should still be tracked
 }
 
 @test "hug untrack: supports --from-commit flag" {

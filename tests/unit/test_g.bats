@@ -80,7 +80,7 @@ teardown() {
 @test "hug g: basic mode requires confirmation without force" {
   # Basic mode should prompt for confirmation
   run bash -c 'echo "n" | git-g 2>&1'
-  assert_failure  # Exit code 1 because user cancelled
+  assert_failure # Exit code 1 because user cancelled
   assert_output --partial "Cancelled"
 }
 
@@ -103,7 +103,7 @@ teardown() {
 
 @test "hug g --expire: requires confirmation without force" {
   run bash -c 'echo "n" | git-g --expire 2>&1'
-  assert_failure  # Exit code 1 because user cancelled
+  assert_failure # Exit code 1 because user cancelled
   assert_output --partial "Cancelled"
 }
 
@@ -126,7 +126,7 @@ teardown() {
 
 @test "hug g --aggressive: requires dangerous confirmation without force" {
   run bash -c 'echo "wrong" | git-g --aggressive 2>&1'
-  assert_failure  # Exit code 1 because user typed wrong confirmation
+  assert_failure # Exit code 1 because user typed wrong confirmation
   assert_output --partial "Cancelled"
 }
 

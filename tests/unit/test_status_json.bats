@@ -35,7 +35,7 @@ teardown() {
 @test "hug s --json: clean repository" {
   # Arrange - repository is already clean with just committed files
   # No changes to add, just test clean status
-  
+
   # Act
   run hug s --json
 
@@ -49,7 +49,7 @@ teardown() {
 
 @test "hug s --json: dirty repository" {
   # Arrange
-  echo "modified" > feature1.txt  # Modify existing file
+  echo "modified" > feature1.txt # Modify existing file
   echo "staged" > staged.txt
   git add staged.txt
 
@@ -84,17 +84,17 @@ teardown() {
   assert_json_has_key ".summary.unstaged"
   assert_json_has_key ".summary.untracked"
   assert_json_has_key ".summary.total"
-  
+
   # Check that we have at least the files we created
   local staged_count=$(echo "$output" | jq -r '.summary.staged')
   [[ "$staged_count" -ge 1 ]] || fail "Expected at least 1 staged file"
-  
+
   # Check specific files exist (handle both null and missing keys gracefully)
-  if echo "$output" | jq -e '.staged' >/dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.staged | type')" == "array" ]]; then
-    echo "$output" | jq -e '.staged[] | select(.path=="staged.txt")' >/dev/null || fail "Missing staged.txt"
+  if echo "$output" | jq -e '.staged' > /dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.staged | type')" == "array" ]]; then
+    echo "$output" | jq -e '.staged[] | select(.path=="staged.txt")' > /dev/null || fail "Missing staged.txt"
   fi
-  if echo "$output" | jq -e '.untracked' >/dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.untracked | type')" == "array" ]]; then
-    echo "$output" | jq -e '.untracked[] | select(.path=="untracked.txt")' >/dev/null || fail "Missing untracked.txt"
+  if echo "$output" | jq -e '.untracked' > /dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.untracked | type')" == "array" ]]; then
+    echo "$output" | jq -e '.untracked[] | select(.path=="untracked.txt")' > /dev/null || fail "Missing untracked.txt"
   fi
 }
 
@@ -115,10 +115,10 @@ teardown() {
   assert_json_has_key ".summary.untracked"
   local untracked_count=$(echo "$output" | jq -r '.summary.untracked')
   [[ "$untracked_count" -ge 1 ]] || fail "Expected at least 1 untracked file"
-  
+
   # Check that untracked.txt exists in untracked array (handle null gracefully)
-  if echo "$output" | jq -e '.untracked' >/dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.untracked | type')" == "array" ]]; then
-    echo "$output" | jq -e '.untracked[] | select(.path=="untracked.txt")' >/dev/null || fail "Missing untracked.txt"
+  if echo "$output" | jq -e '.untracked' > /dev/null 2>&1 && [[ "$(echo "$output" | jq -r '.untracked | type')" == "array" ]]; then
+    echo "$output" | jq -e '.untracked[] | select(.path=="untracked.txt")' > /dev/null || fail "Missing untracked.txt"
   else
     fail "Expected .untracked to be an array with at least one file"
   fi
@@ -135,17 +135,17 @@ teardown() {
   assert_success
 
   # Validate JSON
-  echo "$output" | jq . >/dev/null
+  echo "$output" | jq . > /dev/null
   assert_success "Output should be valid JSON"
 
   # Check required fields exist
-  echo "$output" | jq -e '.summary.staged' >/dev/null || fail "Missing 'staged' field"
-  echo "$output" | jq -e '.summary.unstaged' >/dev/null || fail "Missing 'unstaged' field"
-  echo "$output" | jq -e '.summary.untracked' >/dev/null || fail "Missing 'untracked' field"
+  echo "$output" | jq -e '.summary.staged' > /dev/null || fail "Missing 'staged' field"
+  echo "$output" | jq -e '.summary.unstaged' > /dev/null || fail "Missing 'unstaged' field"
+  echo "$output" | jq -e '.summary.untracked' > /dev/null || fail "Missing 'untracked' field"
   assert_output --partial '"total"'
 
   # Validate JSON
-  echo "$output" | jq . >/dev/null
+  echo "$output" | jq . > /dev/null
   assert_success "Output should be valid JSON"
 }
 
@@ -173,10 +173,10 @@ teardown() {
 
   # Assert
   assert_success
-  refute_output --partial $'\e['  # No ANSI escape codes
+  refute_output --partial $'\e[' # No ANSI escape codes
 
   # Validate JSON
-  echo "$output" | jq . >/dev/null
+  echo "$output" | jq . > /dev/null
   assert_success "JSON should be clean without ANSI codes"
 }
 
@@ -198,16 +198,16 @@ teardown() {
   # Check each file object
   for i in $(seq 0 $((file_count - 1))); do
     # Must have path and status
-    echo "$output" | jq -e ".staged[$i].path" >/dev/null || fail "Missing path field"
-    echo "$output" | jq -e ".staged[$i].status" >/dev/null || fail "Missing status field"
+    echo "$output" | jq -e ".staged[$i].path" > /dev/null || fail "Missing path field"
+    echo "$output" | jq -e ".staged[$i].status" > /dev/null || fail "Missing status field"
 
     # Should NOT have additions/deletions fields
     local has_additions
-    has_additions=$(echo "$output" | jq "has(\"additions\")" 2>/dev/null || echo "false")
+    has_additions=$(echo "$output" | jq "has(\"additions\")" 2> /dev/null || echo "false")
     [[ "$has_additions" == "false" ]] || fail "Should not have additions field"
 
     local has_deletions
-    has_deletions=$(echo "$output" | jq "has(\"deletions\")" 2>/dev/null || echo "false")
+    has_deletions=$(echo "$output" | jq "has(\"deletions\")" 2> /dev/null || echo "false")
     [[ "$has_deletions" == "false" ]] || fail "Should not have deletions field"
   done
 }
@@ -226,8 +226,8 @@ teardown() {
 
   # Assert
   assert_success
-  echo "$output" | jq -e '.staged[] | select(.status == "renamed")' >/dev/null || fail "Missing renamed status"
-  echo "$output" | jq -e '.staged[] | select(.path == "new.txt")' >/dev/null || fail "Missing new.txt path"
+  echo "$output" | jq -e '.staged[] | select(.status == "renamed")' > /dev/null || fail "Missing renamed status"
+  echo "$output" | jq -e '.staged[] | select(.path == "new.txt")' > /dev/null || fail "Missing new.txt path"
 }
 
 @test "hug sl --json: file object only contains path and status" {
@@ -249,5 +249,5 @@ teardown() {
   [[ "$key_count" -eq 2 ]] || fail "Expected 2 keys (path and status), got: $key_count"
 
   # Verify the keys are "path" and "status"
-  echo "$output" | jq -e '.staged[0] | has("path") and has("status")' >/dev/null || fail "Missing required keys"
+  echo "$output" | jq -e '.staged[0] | has("path") and has("status")' > /dev/null || fail "Missing required keys"
 }

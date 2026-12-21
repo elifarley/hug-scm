@@ -16,19 +16,19 @@ teardown() {
 create_nested_co_change_history() {
   mkdir -p src/components
 
-  cat > src/components/ComponentA.js <<'EOF'
+  cat > src/components/ComponentA.js << 'EOF'
 export const componentA = true;
 EOF
-  cat > src/components/helper.js <<'EOF'
+  cat > src/components/helper.js << 'EOF'
 export const helper = true;
 EOF
   git add src/components/ComponentA.js src/components/helper.js
   git commit -q -m "feat: add nested co-change pair"
 
-  cat >> src/components/ComponentA.js <<'EOF'
+  cat >> src/components/ComponentA.js << 'EOF'
 export const componentAUpdated = true;
 EOF
-  cat >> src/components/helper.js <<'EOF'
+  cat >> src/components/helper.js << 'EOF'
 export const helperUpdated = true;
 EOF
   git add src/components/ComponentA.js src/components/helper.js

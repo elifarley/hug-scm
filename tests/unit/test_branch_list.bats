@@ -146,8 +146,8 @@ teardown() {
   cd "$TEST_REPO"
 
   # Create branches with specific patterns for testing
-  git branch feature-α 2>/dev/null || true
-  git branch hotfix-β 2>/dev/null || true
+  git branch feature-α 2> /dev/null || true
+  git branch hotfix-β 2> /dev/null || true
 
   run hug bll feature hotfix
 
@@ -157,8 +157,8 @@ teardown() {
   assert_output --partial "hotfix-β"
 
   # Cleanup
-  git branch -D feature-α 2>/dev/null || true
-  git branch -D hotfix-β 2>/dev/null || true
+  git branch -D feature-α 2> /dev/null || true
+  git branch -D hotfix-β 2> /dev/null || true
 }
 
 @test "hug bl: multi-term search matches commit hashes" {
@@ -169,7 +169,7 @@ teardown() {
   cd "$TEST_REPO"
 
   # Test that search can match commit hashes
-  run hug bll "$(git rev-parse --short HEAD 2>/dev/null || echo 'test')"
+  run hug bll "$(git rev-parse --short HEAD 2> /dev/null || echo 'test')"
 
   assert_success
   # Should find the current branch by its hash

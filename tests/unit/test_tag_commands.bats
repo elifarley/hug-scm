@@ -31,8 +31,8 @@ create_interactive_tag_fixture() {
   assert_success
   assert_output --partial "v1.0.0"
   assert_output --partial "v1.1.0"
-  assert_output --partial "[L]"  # Lightweight indicator
-  assert_output --partial "[A]"  # Annotated indicator
+  assert_output --partial "[L]" # Lightweight indicator
+  assert_output --partial "[A]" # Annotated indicator
 }
 
 @test "git-tl: supports --json output" {

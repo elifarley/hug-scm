@@ -20,16 +20,16 @@ setup() {
   export GIT_EDITOR=vi
   TEST_REPO=$(create_test_repo)
   cd "$TEST_REPO"
-  
+
   # Create a few commits for testing
   echo "first" > file1.txt
   git add file1.txt
   git commit -q -m "first commit"
-  
+
   echo "second" > file2.txt
   git add file2.txt
   git commit -q -m "second commit"
-  
+
   echo "third" > file3.txt
   git add file3.txt
   git commit -q -m "third commit"
@@ -85,7 +85,9 @@ teardown() {
 
 @test "commit_offset: diverged -> empty stdout, exit 2" {
   git switch -q -c side HEAD~1
-  echo x > side.txt; git add side.txt; git commit -qm "side commit"
+  echo x > side.txt
+  git add side.txt
+  git commit -qm "side commit"
   git switch -q -
   # bats' default `run` MERGES stderr into $output. commit_offset emits nothing
   # on stdout for the diverged case (the contract: empty + distinct exit code),
@@ -124,7 +126,8 @@ teardown() {
 }
 
 @test "is_same_commit: descendant (not equal) -> non-zero" {
-  local descendant; descendant=$(git rev-parse HEAD)
+  local descendant
+  descendant=$(git rev-parse HEAD)
   git reset -q --hard HEAD~1
   run is_same_commit "$descendant" HEAD
   assert_failure
@@ -139,7 +142,8 @@ teardown() {
   # create_test_repo auto-commits an "Initial commit", so it is NOT unborn.
   # Build a genuinely commit-less repo: mktemp -d yields the path (git init -q
   # prints nothing to stdout, so it must NOT be captured for the path).
-  local empty_repo; empty_repo=$(mktemp -d)
+  local empty_repo
+  empty_repo=$(mktemp -d)
   git init -q "$empty_repo"
   cd "$empty_repo"
   run is_same_commit HEAD HEAD
@@ -160,7 +164,7 @@ teardown() {
 @test "count_commits_in_range: invalid start -> non-zero, empty stdout (strict, no swallow)" {
   run --separate-stderr count_commits_in_range NO_SUCH_REF HEAD
   assert_failure
-  assert_output ""        # stdout empty (git's fatal: is on stderr, deliberately uncaptured)
+  assert_output "" # stdout empty (git's fatal: is on stderr, deliberately uncaptured)
 }
 
 @test "count_commits_in_range: missing start arg -> fails fast via \${1:?}" {
@@ -241,17 +245,17 @@ teardown() {
   git add old.txt
   GIT_COMMITTER_DATE="2024-01-01 10:00:00" GIT_AUTHOR_DATE="2024-01-01 10:00:00" \
     git commit -q -m "Old commit"
-  
+
   echo "recent" > recent.txt
   git add recent.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Recent commit"
-  
+
   # Should find first commit at or after 10 days before HEAD (Jan 15 - 10 days = Jan 5)
   # First commit on/after Jan 5 is the Jan 15 commit
   run resolve_temporal_to_commit "10 days ago" HEAD
   assert_success
-  
+
   # Verify it returns a valid commit hash
   local commit_hash
   commit_hash="$output"
@@ -264,15 +268,15 @@ teardown() {
   git add week1.txt
   GIT_COMMITTER_DATE="2024-01-01 10:00:00" GIT_AUTHOR_DATE="2024-01-01 10:00:00" \
     git commit -q -m "Week 1"
-  
+
   echo "week2" > week2.txt
   git add week2.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Week 2"
-  
+
   run resolve_temporal_to_commit "1 week ago" HEAD
   assert_success
-  
+
   # Verify it returns a valid commit hash
   local commit_hash
   commit_hash="$output"
@@ -285,16 +289,16 @@ teardown() {
   git add jan1.txt
   GIT_COMMITTER_DATE="2024-01-01 10:00:00" GIT_AUTHOR_DATE="2024-01-01 10:00:00" \
     git commit -q -m "Jan 1"
-  
+
   echo "jan15" > jan15.txt
   git add jan15.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Jan 15"
-  
+
   # Should find first commit on or after 2024-01-10
   run resolve_temporal_to_commit "2024-01-10" HEAD
   assert_success
-  
+
   # Verify it returns a valid commit hash
   local commit_hash
   commit_hash="$output"
@@ -314,7 +318,7 @@ teardown() {
   git add test.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit"
-  
+
   # Should work without explicit reference
   run resolve_temporal_to_commit "5 days ago"
   assert_success
@@ -325,14 +329,14 @@ teardown() {
   git add test.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit"
-  
+
   # Test different time units (should not error)
   run resolve_temporal_to_commit "1 hour ago"
   assert_success
-  
+
   run resolve_temporal_to_commit "30 minutes ago"
   assert_success
-  
+
   run resolve_temporal_to_commit "1 month ago"
   assert_success
 }
@@ -343,7 +347,7 @@ teardown() {
 
 @test "parse_temporal_flag: parses -t flag with time spec" {
   eval "$(parse_temporal_flag -t "3 days ago" some other args)"
-  
+
   assert_equal "$temporal_spec" "3 days ago"
   assert_equal "$1" "some"
   assert_equal "$2" "other"
@@ -352,7 +356,7 @@ teardown() {
 
 @test "parse_temporal_flag: parses --temporal flag" {
   eval "$(parse_temporal_flag --temporal "1 week ago" remaining)"
-  
+
   assert_equal "$temporal_spec" "1 week ago"
   assert_equal "$1" "remaining"
 }
@@ -371,7 +375,7 @@ teardown() {
 
 @test "parse_temporal_flag: preserves other arguments" {
   eval "$(parse_temporal_flag arg1 -t "time spec" arg2 --flag arg3)"
-  
+
   assert_equal "$temporal_spec" "time spec"
   assert_equal "$1" "arg1"
   assert_equal "$2" "arg2"
@@ -381,7 +385,7 @@ teardown() {
 
 @test "parse_temporal_flag: handles no temporal flag" {
   eval "$(parse_temporal_flag arg1 arg2)"
-  
+
   assert_equal "$temporal_spec" ""
   assert_equal "$1" "arg1"
   assert_equal "$2" "arg2"
@@ -394,7 +398,7 @@ teardown() {
 @test "resolve_target_with_temporal: resolves explicit target" {
   run resolve_target_with_temporal false "" "HEAD~1" "HEAD~2"
   assert_success
-  
+
   # Should resolve to HEAD~1's commit hash
   expected=$(git rev-parse HEAD~1)
   assert_output "$expected"
@@ -403,7 +407,7 @@ teardown() {
 @test "resolve_target_with_temporal: uses default when no args" {
   run resolve_target_with_temporal false "" "" "HEAD~1"
   assert_success
-  
+
   expected=$(git rev-parse HEAD~1)
   assert_output "$expected"
 }
@@ -414,7 +418,7 @@ teardown() {
   git add test.txt
   GIT_COMMITTER_DATE="2024-01-15 10:00:00" GIT_AUTHOR_DATE="2024-01-15 10:00:00" \
     git commit -q -m "Test commit"
-  
+
   run resolve_target_with_temporal false "5 days ago" "" "HEAD~1"
   assert_success
   # Should return a commit hash
@@ -465,10 +469,14 @@ teardown() {
 # Helper: assert the classifier's return code for a given arg vector.
 # Uses `run` — bare calls returning 1/2 would trip BATS errexit.
 check_intent() {
-  local expected="$1"; shift
+  local expected="$1"
+  shift
   run amend_args_message_intent "$@"
-  [[ "$status" -eq "$expected" ]] \
-    || { echo "expected intent $expected for args [$*], got status $status" >&2; return 1; }
+  [[ "$status" -eq "$expected" ]] ||
+    {
+      echo "expected intent $expected for args [$*], got status $status" >&2
+      return 1
+    }
 }
 
 @test "amend_args_message_intent: keep/change/editor classification table" {
@@ -483,29 +491,29 @@ check_intent() {
   check_intent 0 --no-edit -C @
   check_intent 0 --no-edit -C HEAD~0
   check_intent 0 --no-edit -m "third commit"
-  check_intent 0 --no-edit -- -m          # after -- is pathspec data
+  check_intent 0 --no-edit -- -m # after -- is pathspec data
 
   # CHANGE (1): candidate differs
   check_intent 1 -m x
   check_intent 1 -m x --no-edit
-  check_intent 1 -m ''                    # empty candidate, source present → CHANGE
-  check_intent 1 -C HEAD~1                # "second commit" differs
+  check_intent 1 -m ''     # empty candidate, source present → CHANGE
+  check_intent 1 -C HEAD~1 # "second commit" differs
   check_intent 1 --reuse-message=HEAD~1
-  check_intent 1 -c X --no-edit           # silent replacement (probe-verified)
-  check_intent 1 --no-edit --signoff      # signoff absent from "third commit"
+  check_intent 1 -c X --no-edit      # silent replacement (probe-verified)
+  check_intent 1 --no-edit --signoff # signoff absent from "third commit"
   check_intent 1 -s
   check_intent 1 -m"attached"
-  check_intent 1 -CHEAD~1                 # attached value
+  check_intent 1 -CHEAD~1 # attached value
   check_intent 1 --no-edit --fixup=HEAD
-  check_intent 1 --no-edit --fixup amend:HEAD   # space form
+  check_intent 1 --no-edit --fixup amend:HEAD # space form
   check_intent 1 --no-edit --squash=HEAD
-  check_intent 1 --no-edit --trailer "Co-Authored-By: x <x@x>"   # absent
+  check_intent 1 --no-edit --trailer "Co-Authored-By: x <x@x>" # absent
 
   # EDITOR (2): not statically decidable
-  check_intent 2                          # bare
-  check_intent 2 -c X                     # -c without --no-edit opens editor
+  check_intent 2      # bare
+  check_intent 2 -c X # -c without --no-edit opens editor
   check_intent 2 --reedit-message=X
-  check_intent 2 --no-edit -e             # -e overrides --no-edit AND -m
+  check_intent 2 --no-edit -e # -e overrides --no-edit AND -m
   check_intent 2 -m x -e
 }
 
@@ -577,7 +585,7 @@ check_intent() {
 @test "guard_content_null_amend: message-change proceeds and reports content-null" {
   guard_content_null_amend staged --no-edit -m "different"
   [ $? -eq 0 ]
-  [ "$_amend_content_null" = "true" ]     # caller needs this for the honest info line
+  [ "$_amend_content_null" = "true" ] # caller needs this for the honest info line
 }
 
 @test "guard_content_null_amend: fail-open on corrupt index (rc>1 proceeds)" {
@@ -615,7 +623,7 @@ check_intent() {
   # pathspec — else a worktree-modified template file makes
   # `git diff HEAD -- <file>` exit 1 and lets the guard PROCEED into a no-op
   # amend (silent hash churn).
-  echo "worktree edit" >> file1.txt   # tracked file, modified in worktree
+  echo "worktree edit" >> file1.txt # tracked file, modified in worktree
   # Clean index + KEEP message + template value consumed ⇒ refuse (exit 3).
   # If file1.txt were misread as a path, the diff check would see the
   # worktree modification and proceed (return 0).
@@ -638,12 +646,12 @@ check_intent() {
   # differing only by normalizable whitespace (trailing space, blank-line
   # runs) commits to HEAD's exact message — the amend is content-null and
   # the guard must refuse it (red-team probe: '-m "msg "' sailed through).
-  check_intent 0 --no-edit -m "third commit"    # exact
-  check_intent 0 --no-edit -m "third commit "   # trailing space
+  check_intent 0 --no-edit -m "third commit"  # exact
+  check_intent 0 --no-edit -m "third commit " # trailing space
   check_intent 0 --no-edit -m "third commit
 
-"                                                # trailing blank lines
-  check_intent 1 --no-edit -m "third commitx"   # genuinely different
+"                                             # trailing blank lines
+  check_intent 1 --no-edit -m "third commitx" # genuinely different
 }
 
 @test "guard_content_null_amend: --pathspec-from-file fails open (proceeds)" {
@@ -662,7 +670,7 @@ check_intent() {
   # -i/--include content = staged PLUS named paths. A paths-only check
   # drops the index and falsely refuses staged content (red-team probe).
   echo mod >> file1.txt
-  git add file1.txt                       # staged-only: worktree clean again
+  git add file1.txt # staged-only: worktree clean again
   guard_content_null_amend staged --no-edit --include file2.txt
   [ "$_amend_content_null" = "false" ]
   guard_content_null_amend staged --no-edit -i file2.txt
@@ -697,7 +705,7 @@ check_intent() {
   GIT_EDITOR=true check_intent 0
   GIT_EDITOR=: check_intent 0 -e
   GIT_EDITOR=cat check_intent 0 -c HEAD
-  GIT_EDITOR=vi check_intent 2   # real editor still punts
+  GIT_EDITOR=vi check_intent 2 # real editor still punts
 }
 
 @test "amend_args_message_intent: no-op editor lets the SOURCE decide (-e/-c with -m)" {
@@ -707,7 +715,7 @@ check_intent() {
   GIT_EDITOR=: check_intent 1 -e -m "totally different"
   GIT_EDITOR=true check_intent 0 -e -m "third commit"
   GIT_EDITOR=cat check_intent 1 -c HEAD~1
-  GIT_EDITOR=vi check_intent 2 -e -m "totally different"   # real editor wins
+  GIT_EDITOR=vi check_intent 2 -e -m "totally different" # real editor wins
   GIT_EDITOR=vi check_intent 2 -c HEAD~1
 }
 

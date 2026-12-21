@@ -5,6 +5,14 @@ This module provides common test fixtures and configuration following
 Google's Python testing best practices.
 """
 
+# WHY: the help_search_cache guard below installs its two wrappers INTO the
+# help_search namespace, and test_help_search's lazy-annotations test requires
+# every annotation it finds there to still be a string (pyproject promises
+# Python 3.9, which rejects PEP 604 unions evaluated at import). Without this
+# line the wrappers would carry evaluated annotations into that namespace and
+# fail that test — correctly.
+from __future__ import annotations
+
 import os
 import sys
 from pathlib import Path
@@ -32,6 +40,59 @@ def ensure_hug_home():
                 os.environ["HUG_HOME"] = str(candidate)
                 return
             candidate = candidate.parent
+
+
+@pytest.fixture(autouse=True)
+def help_search_cache(tmp_path, monkeypatch) -> Path:
+    """Stand-in for help_search's default cache directory (`/tmp/cache/hug`).
+
+    WHY: `collect_metadata` saves whenever it queried a script — even with
+    use_cache=False, which only skips the READ — and its default `cache_dir`
+    is the real, machine-wide cache that every `hug help /` and every card
+    hint reads. Any in-process call that omits `cache_dir` therefore used to
+    overwrite the developer's cache (observed: 98 real entries replaced by one
+    `git-a` fixture row), and a warm real cache could hand one test rows that
+    another run had written.
+
+    HOW: a default argument value is bound when its function is defined, so
+    patching `help_search._DEFAULT_CACHE_DIR` alone would not move the
+    default. The two disk functions are the choke point every caller goes
+    through — `collect_metadata`'s save, `main()`'s argparse default,
+    `render_card`'s peek — so a path in the default directory is redirected
+    there, per test. A test that names its own `cache_dir` (outside that
+    directory) keeps full control of its file.
+
+    COST: an in-process `main()` call that names neither --bin-dir nor
+    --cache-dir collects cold, because help_search collects for every mode
+    before it branches and the stand-in starts empty. Such a call used to
+    read the real cache, whose rows at that point were whatever earlier
+    tests had written there — fixture rows, as often as not. CI never had a
+    warm cache either, so this only makes a local run match CI: the full
+    Python suite measures the same with and without this guard.
+
+    Returns the stand-in directory, for tests that assert where a write landed.
+    """
+    import help_search
+
+    default_dir = Path(help_search._DEFAULT_CACHE_DIR)
+    stand_in = tmp_path / "help-search-cache"
+    real_load, real_save = help_search._load_cache, help_search._save_cache
+
+    def stand_in_for(cache_file: Path) -> Path:
+        cache_file = Path(cache_file)
+        if cache_file.parent == default_dir:
+            return stand_in / cache_file.name
+        return cache_file
+
+    def load_from_stand_in(cache_file: Path) -> dict:
+        return real_load(stand_in_for(cache_file))
+
+    def save_to_stand_in(cache_file: Path, data: dict) -> None:
+        real_save(stand_in_for(cache_file), data)
+
+    monkeypatch.setattr(help_search, "_load_cache", load_from_stand_in)
+    monkeypatch.setattr(help_search, "_save_cache", save_to_stand_in)
+    return stand_in
 
 
 def pytest_addoption(parser):

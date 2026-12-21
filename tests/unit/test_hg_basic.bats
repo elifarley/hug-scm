@@ -65,11 +65,11 @@ teardown() {
 @test "hug c: commits changes" {
   # First add the untracked file
   hg add untracked.txt
-  
+
   # Commit with message
   run hug c -m "Test commit"
   assert_success
-  
+
   # Verify commit was created
   run hg log --template '{desc}\n' -r .
   assert_output "Test commit"
@@ -78,11 +78,11 @@ teardown() {
 @test "hug w discard: reverts file changes" {
   # Make a change
   echo "New content" > README.md
-  
+
   # Discard it with force flag
   run hug w discard -f README.md
   assert_success
-  
+
   # Verify file was reverted
   run cat README.md
   assert_output "# Test Repository"
@@ -93,11 +93,11 @@ teardown() {
   run hg status
   assert_success
   [[ -n "$output" ]]
-  
+
   # Discard all with force flag
   run hug w discard-all -f
   assert_success
-  
+
   # Verify repo is clean (only untracked files remain)
   run hg status -mard
   [[ -z "$output" ]]
@@ -106,11 +106,11 @@ teardown() {
 @test "hug w purge: removes untracked files" {
   # Verify untracked file exists
   assert_file_exists untracked.txt
-  
+
   # Purge with force flag
   run hug w purge -f
   assert_success
-  
+
   # Verify file was removed
   assert_file_not_exists untracked.txt
 }

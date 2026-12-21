@@ -172,6 +172,298 @@ class TestCollectMetadata:
         assert "Move HEAD back" in undo.description
 
 
+class TestCollectMetadataProbeDirectory:
+    """collect_metadata probes scripts from inside a git repository.
+
+    bc, ccp, wtc and wtdel check for a git repository before they read their
+    arguments, so from outside a repository they answer "Not in a git
+    repository" instead of their help and the search drops them. When the
+    caller is inside a repository their directory is kept (no behavior
+    change); otherwise a throwaway repository is created for the collection
+    and removed afterwards. monkeypatch.chdir restores the cwd on teardown.
+    """
+
+    @pytest.fixture
+    def gated_script_bin(self, tmp_path):
+        """A bin dir whose script mimics hug's check_git_repo gate: it
+        refuses to answer outside a git repository."""
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-wtc"
+        script.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        return bin_dir
+
+    def test_gated_script_collected_from_outside_a_repository(
+        self, gated_script_bin, tmp_path, monkeypatch
+    ):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        # Precondition: the caller's directory really is outside a repository.
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0
+        cmds = collect_metadata(gated_script_bin, use_cache=False)
+        # The command NAME derives from the filename (git-wtc → "hug wtc");
+        # what the gate hides is the DESCRIPTION.
+        wtc = [c for c in cmds if c.command == "hug wtc"]
+        assert wtc and wtc[0].description == "Creates a worktree."
+
+    def test_inside_a_repository_the_caller_directory_is_kept(self, tmp_path, monkeypatch):
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(repo)], check=True)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-pwd-echo"
+        script.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug pwd-echo: probed from %s.\n' "$(pwd)"; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        monkeypatch.chdir(repo)
+        cmds = collect_metadata(bin_dir, use_cache=False)
+        pwd_echo = [c for c in cmds if c.command == "hug pwd-echo"][0]
+        assert pwd_echo.description == f"probed from {Path.cwd()}."
+
+    def test_throwaway_repository_is_removed_afterwards(self, tmp_path, monkeypatch):
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        record = tmp_path / "probe-cwd.txt"
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-pwd-echo"
+        script.write_text(f"""#!/usr/bin/env bash
+	printf '%s' "$(pwd)" > '{record}'
+	test "${{1:-}}" = '--search-meta' && {{ printf 'category = ["worktrees"]\n'; exit 0; }}
+	test "${{1:-}}" = '--help' && {{ printf 'hug pwd-echo: Creates a worktree.\n'; exit 0; }}
+	echo "error" >&2
+	exit 1
+""")
+        script.chmod(0o755)
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: truly outside any repository
+        collect_metadata(bin_dir, use_cache=False)
+        recorded = Path(record.read_text())
+        assert recorded != outside.resolve()
+        assert not recorded.exists()  # the throwaway probe repo is gone
+
+    def test_warm_cache_never_runs_git_init(self, tmp_path, monkeypatch):
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: the cold path would git init
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-a"
+        script.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        script.chmod(0o755)
+        cache_dir = tmp_path / "cache"
+        cache_dir.mkdir()
+        # Cold call populates the cache (this one MAY create the probe repo).
+        collect_metadata(bin_dir, cache_dir=cache_dir, use_cache=True)
+        init_calls: list[list[str]] = []
+        real_git = help_search._git_exit_code
+
+        def counting_git(*args: str, env=None) -> int:
+            if args[0] == "init":
+                init_calls.append(list(args))
+            return real_git(*args, env=env)
+
+        monkeypatch.setattr(help_search, "_git_exit_code", counting_git)
+        # Warm call: every script is a cache hit — no probe repo, no git init.
+        cmds = collect_metadata(bin_dir, cache_dir=cache_dir, use_cache=True)
+        assert init_calls == []
+        assert [c.command for c in cmds] == ["hug a"]
+
+    def test_failing_git_init_degrades_to_the_caller_directory(self, tmp_path, monkeypatch):
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        # One gated script (unreachable when probing from outside) plus one
+        # plain script that answers from any directory.
+        gated = bin_dir / "git-wtc"
+        gated.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        gated.chmod(0o755)
+        plain = bin_dir / "git-a"
+        plain.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        plain.chmod(0o755)
+        real_git = help_search._git_exit_code
+
+        def failing_init(*args: str, env=None) -> int:
+            return 1 if args[0] == "init" else real_git(*args, env=env)
+
+        monkeypatch.setattr(help_search, "_git_exit_code", failing_init)
+        cmds = collect_metadata(bin_dir, use_cache=False)  # must not raise
+        names = {c.command for c in cmds}
+        assert "hug a" in names  # plain script still found
+        assert "hug wtc" not in names  # gated script stays honestly absent
+
+    def test_git_init_ignores_exported_git_dir(self, gated_script_bin, tmp_path, monkeypatch):
+        """An exported GIT_DIR must not redirect the throwaway probe repo.
+
+        `git init` honors GIT_DIR: without scrubbing, the repository skeleton
+        lands at $GIT_DIR — outside the throwaway directory — instead of in
+        the directory the collector built for its probes.
+        """
+        elsewhere = tmp_path / "elsewhere" / "git-dir"
+        monkeypatch.setenv("GIT_DIR", str(elsewhere))
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: GIT_DIR points nowhere real
+        cmds = collect_metadata(gated_script_bin, use_cache=False)
+        wtc = [c for c in cmds if c.command == "hug wtc"]
+        assert wtc and wtc[0].description == "Creates a worktree."
+        assert not elsewhere.exists()  # nothing was written to $GIT_DIR
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            pytest.param("hanging git", id="hanging-git"),
+            pytest.param("missing git", id="missing-git-binary"),
+            pytest.param("unwritable temp dir", id="unwritable-temp-dir"),
+        ],
+    )
+    def test_unavailable_git_or_temp_dir_degrades_to_the_caller_directory(
+        self, tmp_path, monkeypatch, failure
+    ):
+        """A hanging or missing git, or a temp dir that cannot be created,
+        degrades quietly — the help path must not hang or raise.
+
+        Each case removes one assumption collect_metadata makes about its
+        environment. All three share the one exit — probe from the caller's
+        directory — so the gated script is honestly absent rather than the
+        call failing.
+        """
+        import help_search
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        monkeypatch.chdir(outside)
+        probe = subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True)
+        assert probe.returncode != 0  # precondition: truly outside any repository
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        # One gated script (unreachable when probing from outside) plus one
+        # plain script that answers from any directory.
+        gated = bin_dir / "git-wtc"
+        gated.write_text("""#!/usr/bin/env bash
+	if ! git rev-parse --git-dir > /dev/null 2>&1; then
+		echo "Not in a git repository" >&2
+		exit 1
+	fi
+	test "${1:-}" = '--search-meta' && { printf 'category = ["worktrees"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug gated: Creates a worktree.\n'; exit 0; }
+	echo "error" >&2
+	exit 1
+""")
+        gated.chmod(0o755)
+        plain = bin_dir / "git-a"
+        plain.write_text("""#!/usr/bin/env bash
+	test "${1:-}" = '--search-meta' && { printf 'category = ["staging"]\n'; exit 0; }
+	test "${1:-}" = '--help' && { printf 'hug a: Stage tracked files.\n'; exit 0; }
+""")
+        plain.chmod(0o755)
+
+        if failure == "unwritable temp dir":
+            # e.g. a full or read-only TMPDIR: no throwaway repository to probe in.
+            def failing_mkdtemp(*args: object, **kwargs: object) -> str:
+                raise OSError("No space left on device")
+
+            monkeypatch.setattr(help_search.tempfile, "mkdtemp", failing_mkdtemp)
+        else:
+            real_run = help_search.subprocess.run
+
+            def failing_git_run(cmd, *args, **kwargs):
+                if cmd[0] == "git":
+                    if failure == "missing git":
+                        # What subprocess.run raises when the executable is not found.
+                        raise FileNotFoundError(cmd[0])
+                    raise subprocess.TimeoutExpired(cmd, 5)
+                return real_run(cmd, *args, **kwargs)
+
+            monkeypatch.setattr(help_search.subprocess, "run", failing_git_run)
+
+        cmds = collect_metadata(bin_dir, use_cache=False)  # must not raise
+        names = {c.command for c in cmds}
+        assert "hug a" in names  # plain script still found
+        assert "hug wtc" not in names  # gated script stays honestly absent
+
+
+class TestDefaultCacheIsolation:
+    """The default cache directory is machine-wide state: a test never touches it."""
+
+    # Value: protects=the developer's real search-meta.cache, which every `hug help /` and
+    #   every card hint reads, against fixture rows from in-process collection;
+    #   fails_when=the conftest guard stops redirecting collect_metadata's saves, so this
+    #   test's sentinel row lands in the real cache;
+    #   why_new=ten call sites omitted cache_dir and each silently overwrote the real
+    #   cache (observed: 98 real entries became one `git-a` fixture row);
+    #   seam=none (a real collection over a fixture bin dir);
+    #   no_claim=the other call sites, which share the same two disk functions
+    def test_collection_without_cache_dir_writes_only_to_the_stand_in(
+        self, tmp_path, help_search_cache
+    ):
+        import help_search
+
+        sentinel = "cache-guard-sentinel"
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        script = bin_dir / "git-a"
+        script.write_text(f"""#!/usr/bin/env bash
+	test "${{1:-}}" = '--search-meta' && {{ printf 'category = ["staging"]\n'; exit 0; }}
+	test "${{1:-}}" = '--help' && {{ printf 'hug a: Stage tracked files. {sentinel}\\n'; exit 0; }}
+""")
+        script.chmod(0o755)
+
+        collect_metadata(bin_dir, use_cache=False)  # no cache_dir: the default
+
+        # Positive evidence first: the save happened, and it landed in the stand-in.
+        assert sentinel in (help_search_cache / "search-meta.cache").read_text()
+        # And this test's row never reached the real file. The assertion is about the
+        # row, not about the file's bytes: a `hug help` running in another terminal may
+        # legitimately rewrite the real cache while this test runs, and that must not
+        # fail it.
+        real_cache = Path(help_search._DEFAULT_CACHE_DIR) / help_search._CACHE_FILENAME
+        assert sentinel not in (real_cache.read_text() if real_cache.exists() else "")
+
+
 class TestSearchKeyword:
     """Keyword search fuzzy-matches against description + command name."""
 
@@ -1975,3 +2267,26 @@ def test_article_mode_skips_registry_load(tmp_path, monkeypatch, capsys):
     cap = capsys.readouterr()
     assert "corrupt registry probe" not in cap.err  # the load never ran
     assert cap.err != ""  # article-listing header (chatter) still reaches stderr
+
+
+# Value: protects=help_search imports on Python 3.9, as pyproject's requires-python promises;
+#   fails_when=the lazy-annotations import is removed, so PEP 604 unions evaluate at import;
+#   why_new=no test covered interpreter compatibility; seam=none;
+#   no_claim=the 3.9 run itself (this proves the mechanism on pytest's interpreter)
+def test_annotations_are_lazy_so_python_39_can_import():
+    # WHY: this module annotates with PEP 604 unions (`dict | None`), syntax that
+    # Python 3.9 evaluates and rejects with TypeError at import, although
+    # pyproject.toml declares `requires-python = ">=3.9"`. `from __future__ import
+    # annotations` keeps every annotation a string, so import evaluates none.
+    # Observable difference on any interpreter: evaluated annotations are type
+    # objects, lazy ones are `str`.
+    import help_search
+
+    evaluated = {
+        f"{owner}.{name}": value
+        for owner, obj in vars(help_search).items()
+        if callable(obj) and getattr(obj, "__annotations__", None)
+        for name, value in obj.__annotations__.items()
+        if not isinstance(value, str)
+    }
+    assert not evaluated, f"annotations evaluated at import: {evaluated}"

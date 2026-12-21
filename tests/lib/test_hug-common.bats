@@ -7,7 +7,7 @@ load '../test_helper'
   # Act
   export HUG_HOME="$BATS_TEST_DIRNAME/../.."
   run bash -c "cd '$BATS_TEST_DIRNAME/../..'; source 'git-config/lib/hug-common'; echo 'loaded'"
-  
+
   # Assert
   assert_success
   assert_output --partial "loaded"
@@ -23,7 +23,7 @@ load '../test_helper'
       echo 'guard set'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "guard set"
@@ -39,7 +39,7 @@ load '../test_helper'
     source 'git-config/lib/hug-common'
     echo 'second load'
   "
-  
+
   # Assert
   assert_success
   assert_output --partial "first load"
@@ -56,7 +56,7 @@ load '../test_helper'
       echo 'HUG_LIB_DIR set'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "HUG_LIB_DIR set"
@@ -70,7 +70,7 @@ load '../test_helper'
     source 'git-config/lib/hug-common'
     bash -c 'if [[ -n \"\${HUG_LIB_DIR:-}\" ]]; then echo \"exported\"; fi'
   "
-  
+
   # Assert
   assert_success
   assert_output "exported"
@@ -84,7 +84,7 @@ load '../test_helper'
     source 'git-config/lib/hug-common'
     basename \"\$HUG_LIB_DIR\"
   "
-  
+
   # Assert
   assert_success
   assert_output "lib"
@@ -100,7 +100,7 @@ load '../test_helper'
       echo 'hug-terminal sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-terminal sourced"
@@ -133,7 +133,7 @@ load '../test_helper'
       echo 'hug-output sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-output sourced"
@@ -149,7 +149,7 @@ load '../test_helper'
       echo 'hug-strings sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-strings sourced"
@@ -165,7 +165,7 @@ load '../test_helper'
       echo 'hug-arrays sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-arrays sourced"
@@ -181,7 +181,7 @@ load '../test_helper'
       echo 'hug-fs sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-fs sourced"
@@ -197,7 +197,7 @@ load '../test_helper'
       echo 'hug-cli-flags sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-cli-flags sourced"
@@ -213,7 +213,7 @@ load '../test_helper'
       echo 'hug-confirm sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-confirm sourced"
@@ -229,7 +229,7 @@ load '../test_helper'
       echo 'hug-select-files sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-select-files sourced"
@@ -266,7 +266,7 @@ load '../test_helper'
       echo 'hug-git-kit not sourced'
     fi
   "
-  
+
   # Assert
   assert_success
   assert_output "hug-git-kit not sourced"

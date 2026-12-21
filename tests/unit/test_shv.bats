@@ -17,7 +17,7 @@ setup() {
 }
 
 teardown() {
-  teardown_git_shim 2>/dev/null || true
+  teardown_git_shim 2> /dev/null || true
   cleanup_test_repo
 }
 
@@ -26,8 +26,10 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv (bare): defaults to HEAD's own patch (HEAD^1 HEAD)" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-shv
   assert_success
   assert_shim_logged_exact "HEAD^1"
@@ -35,8 +37,10 @@ teardown() {
 }
 
 @test "hug shv HEAD: HEAD's introduced patch (HEAD^1 HEAD)" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-shv HEAD
   assert_success
   assert_shim_logged_exact "HEAD^1"
@@ -44,8 +48,10 @@ teardown() {
 }
 
 @test "hug shv N: N=1 → HEAD~1^1 HEAD~1" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-shv 1
   assert_success
   assert_shim_logged_exact "HEAD~1^1"
@@ -53,8 +59,10 @@ teardown() {
 }
 
 @test "hug shv -N: -2 → cumulative range HEAD~2..HEAD" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-shv -2
   assert_success
   assert_shim_logged_exact "HEAD~2..HEAD"
@@ -62,8 +70,10 @@ teardown() {
 }
 
 @test "hug shv <range>: A..B passed through verbatim" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   run git-shv HEAD~2..HEAD
   assert_success
   assert_shim_logged_exact "HEAD~2..HEAD"
@@ -74,21 +84,25 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv X == hug dd X: identical difftool argv (same engine)" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
 
   run git-dd HEAD~1
   assert_success
-  local dd_log; dd_log=$(cat "$GIT_SHIM_LOG")
+  local dd_log
+  dd_log=$(cat "$GIT_SHIM_LOG")
 
-  : > "$GIT_SHIM_LOG"   # clear the shim log between runs
+  : > "$GIT_SHIM_LOG" # clear the shim log between runs
 
   run git-shv HEAD~1
   assert_success
-  local shv_log; shv_log=$(cat "$GIT_SHIM_LOG")
+  local shv_log
+  shv_log=$(cat "$GIT_SHIM_LOG")
 
-  [[ "$dd_log" == "$shv_log" ]] \
-    || fail "shv and dd produced different difftool argv:\n--- dd ---\n${dd_log}\n--- shv ---\n${shv_log}"
+  [[ "$dd_log" == "$shv_log" ]] ||
+    fail "shv and dd produced different difftool argv:\n--- dd ---\n${dd_log}\n--- shv ---\n${shv_log}"
 }
 
 # --------------------------------------------------------------------------- #
@@ -96,7 +110,8 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv s|u|w: rejected with a redirect to dd / ss|su|sw" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   for sub in s u w; do
     run git-shv "$sub"
@@ -106,7 +121,8 @@ teardown() {
 }
 
 @test "hug shv --stat: a flag is rejected, not treated as a ref" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-shv --stat
   assert_failure
@@ -118,7 +134,8 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv <empty-commit>: no introduced changes → message, no launch" {
-  TEST_REPO=$(create_test_repo_with_empty_commit); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_empty_commit)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-shv HEAD
   assert_success
@@ -127,7 +144,8 @@ teardown() {
 }
 
 @test "hug shv <invalid-ref>: errors (does NOT report 'no changes')" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   run git-shv no-such-ref-xyz
   assert_failure
@@ -141,7 +159,8 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv: refuses when stdout is not a TTY" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   configure_fake_difftool "$TEST_REPO"
   HUG_TEST_MODE="" HUG_DISABLE_GUM=true run git-shv HEAD
   assert_failure
@@ -150,12 +169,13 @@ teardown() {
 }
 
 @test "hug shv: errors when no difftool is configured" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
   # No configure_fake_difftool; isolate from any global diff.tool.
   GIT_CONFIG_GLOBAL=/dev/null HUG_TEST_MODE=true HUG_DISABLE_GUM=true run git-shv HEAD
   assert_failure
-  [[ "$output" =~ [Dd]ifftool || "$output" =~ [Dd]iff[[:space:]]tool ]] \
-    || fail "Expected an error about difftool configuration. Got: $output"
+  [[ "$output" =~ [Dd]ifftool || "$output" =~ [Dd]iff[[:space:]]tool ]] ||
+    fail "Expected an error about difftool configuration. Got: $output"
 }
 
 # --------------------------------------------------------------------------- #
@@ -163,8 +183,10 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv <commit> -- <multiple paths>: forwards all paths, no warning" {
-  TEST_REPO=$(create_test_repo_with_history); cd "$TEST_REPO"
-  configure_fake_difftool "$TEST_REPO"; setup_git_shim
+  TEST_REPO=$(create_test_repo_with_history)
+  cd "$TEST_REPO"
+  configure_fake_difftool "$TEST_REPO"
+  setup_git_shim
   # HEAD~1 introduced feature1.txt; scope to two paths — both must be forwarded.
   run git-shv HEAD~1 -- feature1.txt README.md
   assert_success
@@ -178,7 +200,8 @@ teardown() {
 # --------------------------------------------------------------------------- #
 
 @test "hug shv --help: shows usage and SEE ALSO without TTY or difftool" {
-  TEST_REPO=$(create_test_repo); cd "$TEST_REPO"
+  TEST_REPO=$(create_test_repo)
+  cd "$TEST_REPO"
   HUG_TEST_MODE="" GIT_CONFIG_GLOBAL=/dev/null run git-shv --help
   assert_success
   assert_output --partial "hug shv"

@@ -7,10 +7,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array removes duplicates" {
   # Arrange
   local arr=("apple" "banana" "apple" "cherry" "banana")
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 3
   assert_equal "${arr[0]}" "apple"
@@ -21,10 +21,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array preserves order of first occurrence" {
   # Arrange
   local arr=("first" "second" "first" "third" "second")
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 3
   assert_equal "${arr[0]}" "first"
@@ -35,10 +35,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array filters out empty strings" {
   # Arrange
   local arr=("a" "" "b" "" "c")
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 3
   assert_equal "${arr[0]}" "a"
@@ -49,10 +49,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array handles array with no duplicates" {
   # Arrange
   local arr=("one" "two" "three")
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 3
   assert_equal "${arr[0]}" "one"
@@ -63,10 +63,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array handles empty array" {
   # Arrange
   local arr=()
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 0
 }
@@ -74,10 +74,10 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: dedupe_array handles array with all duplicates" {
   # Arrange
   local arr=("same" "same" "same")
-  
+
   # Act
   dedupe_array arr
-  
+
   # Assert
   assert_equal "${#arr[@]}" 1
   assert_equal "${arr[0]}" "same"
@@ -86,7 +86,7 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: print_list displays title and items" {
   # Act
   run print_list "Test Items" "item1" "item2" "item3"
-  
+
   # Assert
   assert_success
   assert_output --partial "Test Items (3):"
@@ -98,7 +98,7 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: print_list handles single item" {
   # Act
   run print_list "Single" "only"
-  
+
   # Assert
   assert_success
   assert_output --partial "Single (1):"
@@ -108,7 +108,7 @@ load '../../git-config/lib/hug-arrays'
 @test "hug-arrays: print_list handles no items" {
   # Act
   run print_list "Empty List"
-  
+
   # Assert
   assert_success
   assert_output "Empty List (0):"

@@ -95,10 +95,10 @@ teardown() {
   git init -q
 
   # Detach HEAD so there are no branches
-  git checkout --detach -q 2>/dev/null || true
+  git checkout --detach -q 2> /dev/null || true
 
   # Delete any branches that might exist
-  git branch -D $(git branch) 2>/dev/null || true
+  git branch -D $(git branch) 2> /dev/null || true
 
   # Should return exit code 1 for no branches
   run python3 "$HUG_HOME/git-config/lib/python/hug_git_branch.py" local
@@ -119,7 +119,7 @@ teardown() {
   eval "$(python3 "$HUG_HOME/git-config/lib/python/hug_git_branch.py" local)"
 
   # Max length should be at least the length of our longest branch name
-  [[ $max_len -ge 26 ]]  # Length of "very-long-branch-name-here"
+  [[ $max_len -ge 26 ]] # Length of "very-long-branch-name-here"
 }
 
 @test "python branch module: array consistency is maintained" {
@@ -132,7 +132,7 @@ teardown() {
   [[ ${#subjects[@]} -eq $count ]]
 
   # Each index should have consistent data
-  for ((i=0; i<count; i++)); do
+  for ((i = 0; i < count; i++)); do
     # Verify hash is non-empty (short hash should be 4-40 chars)
     [[ ${#hashes[$i]} -ge 4 ]]
     [[ ${#hashes[$i]} -le 40 ]]
@@ -158,11 +158,11 @@ teardown() {
 @test "python branch module: handles special characters in subjects" {
   # Create a branch with a commit message containing special characters
   git branch "special-branch-$$"
-  git checkout "special-branch-$$" 2>/dev/null || true
+  git checkout "special-branch-$$" 2> /dev/null || true
   echo "test" > test-file.txt
-  git add test-file.txt 2>/dev/null || true
-  git commit -m "Commit with (parentheses) and [brackets]" 2>/dev/null || true
-  git checkout - 2>/dev/null || true
+  git add test-file.txt 2> /dev/null || true
+  git commit -m "Commit with (parentheses) and [brackets]" 2> /dev/null || true
+  git checkout - 2> /dev/null || true
 
   eval "$(python3 "$HUG_HOME/git-config/lib/python/hug_git_branch.py" local)"
 
@@ -230,10 +230,10 @@ setup_local_remote() {
 
   # Add as remote and push current branches
   git remote add "$remote_name" "$remote_repo"
-  git push -q "$remote_name" "$remote_branch" 2>/dev/null || true
+  git push -q "$remote_name" "$remote_branch" 2> /dev/null || true
 
   # Fetch to create remote tracking branches
-  git fetch -q "$remote_name" 2>/dev/null || true
+  git fetch -q "$remote_name" 2> /dev/null || true
 }
 
 @test "python branch module: remote mode outputs remote_refs array" {
@@ -242,7 +242,7 @@ setup_local_remote() {
 
   # Check if we have remote branches
   local has_remotes
-  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2>/dev/null | grep -v '/HEAD$' | head -1 || true)
+  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2> /dev/null | grep -v '/HEAD$' | head -1 || true)
 
   if [[ -z "$has_remotes" ]]; then
     skip "No remote branches available for testing"
@@ -263,7 +263,7 @@ setup_local_remote() {
 
   # Check if we have remote branches
   local has_remotes
-  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2>/dev/null | grep -v '/HEAD$' | head -1 || true)
+  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2> /dev/null | grep -v '/HEAD$' | head -1 || true)
 
   if [[ -z "$has_remotes" ]]; then
     skip "No remote branches available for testing"
@@ -284,7 +284,7 @@ setup_local_remote() {
 
   # Check if we have remote branches
   local has_remotes
-  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2>/dev/null | grep -v '/HEAD$' | head -1 || true)
+  has_remotes=$(git for-each-ref --format='%(refname:short)' refs/remotes/ 2> /dev/null | grep -v '/HEAD$' | head -1 || true)
 
   if [[ -z "$has_remotes" ]]; then
     skip "No remote branches available for testing"
@@ -394,7 +394,7 @@ setup_local_remote() {
   git checkout -b branch_early
   git commit --allow-empty -m "Early commit" --no-gpg-sign --quiet
 
-  sleep 1  # Ensure different timestamp
+  sleep 1 # Ensure different timestamp
 
   git checkout main
   git checkout -b branch_late
@@ -430,7 +430,7 @@ setup_local_remote() {
   git checkout -b branch_early
   git commit --allow-empty -m "Early commit" --no-gpg-sign --quiet
 
-  sleep 1  # Ensure different timestamp
+  sleep 1 # Ensure different timestamp
 
   git checkout main
   git checkout -b branch_late

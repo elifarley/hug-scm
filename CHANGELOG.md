@@ -2,6 +2,20 @@
 
 All notable changes to the Hug SCM project will be documented in this file.
 
+## [1.21.1.0] - 2026-12-19
+
+### Changed
+
+- `hug help` now prefers a ready-made `git-config/lib/python/.venv` over uv. A read-only or offline tree that ships that virtual environment — an image that builds it at image time, for example — never asks uv to sync anything. A checkout without it still provisions the search extra through uv, for topics and for cards alike, whichever kind of call comes first.
+- `install.sh` accepts a checkout that ships `git-config/lib/python/.venv` in place of uv. When it still refuses, it names both ways out: install uv, or set `HUG_SKIP_UV_CHECK=1` for hg-only installs. The README's requirement line says the same.
+
+### Fixed
+
+- `hug help` no longer loses `hug bc`, `hug ccp`, `hug wtc` and `hug wtdel` when it runs outside a git repository. Those commands check for a repository before reading their arguments, so the search now describes them from a throwaway repository, removed afterwards, whenever the caller has none. A missing, failing or hanging git — or a temp directory that cannot be created — degrades quietly to the caller's directory instead of failing.
+- `hug help` topic search and cards work on Python 3.9, as `pyproject.toml` promises. On 3.9 every call died at import with `TypeError: unsupported operand type(s) for |` before printing anything.
+- The search extra installs on Python 3.15: the lock file now carries RapidFuzz's wheel for it.
+- A virtual environment that lacks the search extra no longer traps topic search on the weaker fallback matcher forever. `/keyword`, `@category` and `!intent` let uv complete the environment; with no uv they still answer, and say once how to repair it (elifarley/hug-scm#369). Help cards and articles never needed the extra, so they keep coming from that environment even when uv is missing or cannot sync.
+
 ## [1.21.0.0] - 2026-12-08
 
 ### Added

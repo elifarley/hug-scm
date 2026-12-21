@@ -6,7 +6,7 @@
 load '../test_helper'
 
 # Path to the git-bdel-backup script (resolved at load time, not via sourcing).
-BDScript="${HUG_HOME:-$(hug rev-parse --hug-home 2>/dev/null)}/git-config/bin/git-bdel-backup"
+BDScript="${HUG_HOME:-$(hug rev-parse --hug-home 2> /dev/null)}/git-config/bin/git-bdel-backup"
 
 setup() {
   require_hug
@@ -21,7 +21,7 @@ setup() {
     eval "$(sed -n '/^normalize_backup_key()/,/^}/p; /^is_older_than_pattern()/,/^}/p' "$BDScript")"
   fi
   # Verify extraction worked; skip the file gracefully if not.
-  if ! type normalize_backup_key >/dev/null 2>&1; then
+  if ! type normalize_backup_key > /dev/null 2>&1; then
     skip "could not extract normalize_backup_key from $BDScript"
   fi
 }

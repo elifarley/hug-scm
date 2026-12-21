@@ -135,11 +135,11 @@ create_gum_selection_tags() {
 
   # Test with non-existent remote tag
   run tag_exists_remote "nonexistent-tag"
-  [[ $status -ne 0 ]]  # Should return false
+  [[ $status -ne 0 ]] # Should return false
 
   # Test with existing local tag (but not on remote)
   run tag_exists_remote "lightweight-tag"
-  [[ $status -ne 0 ]]  # Should return false since it's not pushed
+  [[ $status -ne 0 ]] # Should return false since it's not pushed
 }
 
 @test "print_tag_list: basic output format" {
@@ -270,7 +270,6 @@ create_gum_selection_tags() {
   [[ $count -eq 1 ]]
   [[ "$result" =~ another-tag ]]
 }
-
 
 @test "print_tag_line: formats individual tags" {
   source "$HUG_HOME/git-config/lib/hug-git-tag"

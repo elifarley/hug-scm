@@ -66,7 +66,7 @@ PATHSPEC_SHOW_ROWS=(shc shcp shp sh)
 # column loops below now cover every roster member. The PENDING mechanism
 # itself stays (it cost zero edits per graduation: the migration task just
 # empties its list and the subtractive derivation picks it up).
-PATHSPEC_LOG_PENDING_ROWS=() # (landed, Task 10: llu migrated, #292 PR-C)
+PATHSPEC_LOG_PENDING_ROWS=()  # (landed, Task 10: llu migrated, #292 PR-C)
 PATHSPEC_SHOW_PENDING_ROWS=() # (landed, Task 11: sh migrated, #292 PR-C)
 PATHSPEC_LOG_ACTIVE_ROWS=()
 for _row in "${PATHSPEC_LOG_ROWS[@]}"; do
@@ -212,8 +212,8 @@ setup_pathspec_fixture() {
     # HEAD as outgoing).
     anchor=$(git commit-tree "$(git hash-object -w -t tree /dev/null)" -m "upstream anchor")
     git branch llu-anchor "$anchor"
-    git branch --set-upstream-to=llu-anchor >/dev/null
-  ) >/dev/null 2>"$log"; then
+    git branch --set-upstream-to=llu-anchor > /dev/null
+  ) > /dev/null 2> "$log"; then
     echo "psx fixture setup FAILED (repo: $repo) — stderr log: $log" >&2
     cat "$log" >&2
     rm -f "$log"
@@ -274,7 +274,7 @@ psx_setup_conflict() {
     git add -A
     git commit -q -m "main edits"
   )
-  hug mkeep side -m "merge side" >/dev/null 2>&1 || :
+  hug mkeep side -m "merge side" > /dev/null 2>&1 || :
 }
 
 # Mid-test reset: leave the repo (cleanup needs a valid cwd), drop it, clear
@@ -292,7 +292,7 @@ teardown() {
   # fails mid-run must not leave the shim dir + shim-FIRST PATH behind for
   # the next test (the shim logs EVERY `git difftool`, so a stale shim would
   # poison unrelated cells' git calls).
-  teardown_git_shim 2>/dev/null || true
+  teardown_git_shim 2> /dev/null || true
   cleanup_test_repo
 }
 
@@ -771,7 +771,7 @@ psx_install_stub_gum() {
   run hug ll --json -- src/
   assert_success
   # Zero non-JSON bytes: the whole payload must parse.
-  echo "$output" | python3 -m json.tool >/dev/null
+  echo "$output" | python3 -m json.tool > /dev/null
   # Two-sided: commit inside the pathspecs present, commit outside absent.
   [[ "$output" == *"base"* ]]
   [[ "$output" != *"docs guide only"* ]]
@@ -832,7 +832,7 @@ psx_install_stub_gum() {
     # without it git still fails (nonzero) but with a different code.
     assert_failure
     refute_output --partial "USAGE:"
-    if command -v man >/dev/null 2>&1; then
+    if command -v man > /dev/null 2>&1; then
       assert_equal 16 "$status"
     fi
     psx_reset
@@ -1209,7 +1209,6 @@ psx_install_stub_gum() {
   psx_reset
 }
 
-
 @test "conformance us (PR-B Task 8): -- src/ filters unstaging, two-sided" {
   # FLIPPED (Task 8, spec §3.1): mid-stream '--' is a pathspec separator —
   # was: "Unknown option: --. See 'hug us --help'." exit 1 (probed).
@@ -1225,7 +1224,7 @@ psx_install_stub_gum() {
   assert_output --partial "Unstaged 1 file"
   assert_output --partial "src/"
   run hug sls
-  refute_output --partial "src/a.py" # in-scope: unstaged
+  refute_output --partial "src/a.py"     # in-scope: unstaged
   assert_output --partial "docs/note.md" # out-of-scope: still staged
   psx_reset
 }
@@ -1303,13 +1302,13 @@ psx_install_stub_gum() {
   git commit -q -m "file literally named -foo.txt"
   echo dash2 >> ./-foo.txt
   git add -- ./-foo.txt # staged mod on the dash-named file
-  git add docs/note.md # second staged file, must survive
+  git add docs/note.md  # second staged file, must survive
   run hug us -- -foo.txt
   assert_success
   assert_output --partial "Unstaged 1 file"
   assert_output --partial "-foo.txt"
   run hug sls
-  refute_output --partial "-foo.txt" # in-scope: unstaged
+  refute_output --partial "-foo.txt"     # in-scope: unstaged
   assert_output --partial "docs/note.md" # out-of-scope: still staged
   psx_reset
 }
@@ -1381,8 +1380,8 @@ psx_install_stub_gum() {
   assert_success
   assert_output --partial "Unstaged 2 files"
   run git status --porcelain
-  refute_output --partial "D  src/del.txt" # staged deletion: GONE
-  assert_output --partial " D src/del.txt" # now an UNSTAGED deletion only
+  refute_output --partial "D  src/del.txt"  # staged deletion: GONE
+  assert_output --partial " D src/del.txt"  # now an UNSTAGED deletion only
   assert_output --partial " M src/keep.txt" # mod unstaged too
   psx_reset
 }
@@ -1514,14 +1513,14 @@ psx_install_stub_gum() {
   refute_output --partial "No files matching"
   cd "$TEST_REPO" || return 1
   run git diff --cached --name-only
-  refute_output --partial "root.txt" # unstaged
+  refute_output --partial "root.txt"  # unstaged
   assert_output --partial "sub/a.txt" # out of scope: still staged
   psx_reset
 }
 
 @test "conformance us (#302): scope-shaped success names the full scope set" {
   psx_setup
-  git add docs/note.md   # + src/a.py, src/b.py already staged via psx_setup
+  git add docs/note.md # + src/a.py, src/b.py already staged via psx_setup
   run hug us -- src/
   assert_success
   assert_output --partial "matching 'src/':"
@@ -1550,7 +1549,7 @@ psx_install_stub_gum() {
   psx_setup
   run hug us --dry-run src/
   assert_success
-  assert_output --partial "Would unstage"   # exact: "Dry run: Would unstage N file(s) matching 'src/':"
+  assert_output --partial "Would unstage" # exact: "Dry run: Would unstage N file(s) matching 'src/':"
   assert_output --partial "matching 'src/':"
   psx_reset
 }
@@ -1581,8 +1580,8 @@ psx_install_stub_gum() {
   run hug us -- deep/
   assert_success
   assert_output --partial "matching 'deep/':"
-  assert_output --partial "src/deep/z.py"   # root-relative ✓ line
-  cd - >/dev/null
+  assert_output --partial "src/deep/z.py" # root-relative ✓ line
+  cd - > /dev/null
   psx_reset
 }
 
@@ -1856,7 +1855,7 @@ psx_install_stub_gum() {
   git commit -q -m "pickaxe hits src and docs"
   run hug lc --json py --with-files -- src/
   assert_success
-  echo "$output" | jq -e . >/dev/null
+  echo "$output" | jq -e . > /dev/null
   names=$(echo "$output" | jq -r '[.data.results[].files[].filename] | join("\n")')
   grep -qF "src/" <<< "$names"
   if grep -qF "docs/note.md" <<< "$names"; then
@@ -1869,7 +1868,7 @@ psx_install_stub_gum() {
   psx_setup
   run hug lf --json guide --with-files -- src/
   assert_success
-  echo "$output" | jq -e . >/dev/null
+  echo "$output" | jq -e . > /dev/null
   [[ "$(echo "$output" | jq '.data.results | length')" == "0" ]]
   [[ "$(echo "$output" | jq '.data.search.results_count')" == "0" ]]
   psx_reset
@@ -2291,7 +2290,8 @@ psx_install_stub_gum() {
   psx_setup
   export HUG_DISABLE_GUM=true
   run hug h steps --
-  assert_equal 1 "$status"; assert_output --partial "hug h steps: Show commit steps"
+  assert_equal 1 "$status"
+  assert_output --partial "hug h steps: Show commit steps"
   psx_reset
 }
 
@@ -2333,7 +2333,7 @@ psx_install_stub_gum() {
     run hug "$cmd" --browse-root -- src/a.py
     assert_equal 1 "$status"
     assert_output --partial "--browse-root cannot be used with explicit paths."
-    refute_output --partial "tester"   # no analysis output leaks
+    refute_output --partial "tester" # no analysis output leaks
     psx_reset
   done
 }
@@ -2416,7 +2416,8 @@ psx_install_stub_gum() {
   psx_setup
   export HUG_DISABLE_GUM=true
   run hug stats file --
-  assert_equal 1 "$status"; assert_output --partial "File argument required"
+  assert_equal 1 "$status"
+  assert_output --partial "File argument required"
   psx_reset
 }
 
@@ -2502,7 +2503,7 @@ psx_install_stub_gum() {
   # Exact-16 only where man(1) exists (review fix — see sl-family note).
   assert_failure
   refute_output --partial "USAGE:"
-  if command -v man >/dev/null 2>&1; then
+  if command -v man > /dev/null 2>&1; then
     assert_equal 16 "$status"
   fi
   psx_reset
@@ -2614,7 +2615,7 @@ psx_install_stub_gum() {
   # Exact-16 only where man(1) exists (review fix — see sl-family note).
   assert_failure
   refute_output --partial "USAGE:"
-  if command -v man >/dev/null 2>&1; then
+  if command -v man > /dev/null 2>&1; then
     assert_equal 16 "$status"
   fi
   psx_reset
@@ -2662,24 +2663,30 @@ psx_install_stub_gum() {
 @test "contract fcat: bare and target-only → loud usage errors" {
   psx_setup
   run hug fcat
-  assert_equal 1 "$status"; assert_output --partial "Missing target"
+  assert_equal 1 "$status"
+  assert_output --partial "Missing target"
   run hug fcat 3
-  assert_equal 1 "$status"; assert_output --partial "File argument required"
+  assert_equal 1 "$status"
+  assert_output --partial "File argument required"
   run hug fcat --
-  assert_equal 1 "$status"; assert_output --partial "Missing target"
+  assert_equal 1 "$status"
+  assert_output --partial "Missing target"
   psx_reset
 }
 
 @test "contract fcat: cardinality — two candidates exit 2, either side of '--'" {
   psx_setup
   run hug fcat 1 src/a.py docs/note.md
-  assert_equal 2 "$status"; assert_output --partial "accepts only one file"
+  assert_equal 2 "$status"
+  assert_output --partial "accepts only one file"
   run hug fcat 1 -- src/a.py docs/note.md
-  assert_equal 2 "$status"; assert_output --partial "accepts only one file"
+  assert_equal 2 "$status"
+  assert_output --partial "accepts only one file"
   # Mixed sides (review fix): one candidate BEFORE and one AFTER the separator
   # must total 2 and hit the same guard — the union, not per-side counting.
   run hug fcat HEAD src/a.py -- docs/note.md
-  assert_equal 2 "$status"; assert_output --partial "accepts only one file"
+  assert_equal 2 "$status"
+  assert_output --partial "accepts only one file"
   psx_reset
 }
 
@@ -2691,9 +2698,11 @@ psx_install_stub_gum() {
   # picker and treat the failed invocation as cancellation (exit 0).
   export HUG_DISABLE_GUM=true
   run hug fcat 3 --
-  assert_equal 1 "$status"; assert_output --partial "File argument required"
+  assert_equal 1 "$status"
+  assert_output --partial "File argument required"
   run hug fcat 3 -- ''
-  assert_equal 1 "$status"; assert_output --partial "File argument required"
+  assert_equal 1 "$status"
+  assert_output --partial "File argument required"
   psx_reset
 }
 
@@ -2708,7 +2717,8 @@ psx_install_stub_gum() {
   psx_setup
   export HUG_DISABLE_GUM=true
   run hug fcat HEAD src/a.py --
-  assert_equal 0 "$status"; assert_output --partial "py1"
+  assert_equal 0 "$status"
+  assert_output --partial "py1"
   psx_reset
 }
 
@@ -2764,9 +2774,11 @@ psx_install_stub_gum() {
 @test "contract fcat: range rejection unchanged; post-'--' flag spelling exits 2" {
   psx_setup
   run hug fcat -3 src/a.py
-  assert_equal 1 "$status"; assert_output --partial "Ranges are not supported"
+  assert_equal 1 "$status"
+  assert_output --partial "Ranges are not supported"
   run hug fcat 3 -- -q
-  assert_equal 2 "$status"; assert_output --partial "Flags must precede '--'"
+  assert_equal 2 "$status"
+  assert_output --partial "Flags must precede '--'"
   # PINNED FLIP (review fix R3): target-less range spellings. The step-3
   # range check reads pre-args[0] before any path guard, so `fcat -3` (no
   # path) now reports the RANGE rejection — was the old collector's generic
@@ -2774,9 +2786,11 @@ psx_install_stub_gum() {
   # actual mistake) and the step-3 ordering is intentional (see the script's
   # `sh` DATA-arm note), so this row pins it as the contract.
   run hug fcat -3
-  assert_equal 1 "$status"; assert_output --partial "Ranges are not supported"
+  assert_equal 1 "$status"
+  assert_output --partial "Ranges are not supported"
   run hug fcat -3 --
-  assert_equal 1 "$status"; assert_output --partial "Ranges are not supported"
+  assert_equal 1 "$status"
+  assert_output --partial "Ranges are not supported"
   psx_reset
 }
 
@@ -2788,13 +2802,16 @@ psx_install_stub_gum() {
   # one that proves the glob stays a LITERAL file path end-to-end (spec §1a
   # Glob note).
   run hug fcat HEAD -- 'src/*.py'
-  assert_equal 1 "$status"; assert_output --partial "does not exist"
+  assert_equal 1 "$status"
+  assert_output --partial "does not exist"
   run hug fcat --browse-root 3
-  assert_equal 1 "$status"   # parse_common_flags explicit-paths error
+  assert_equal 1 "$status" # parse_common_flags explicit-paths error
   run hug fcat --browse-root
-  assert_equal 1 "$status"; assert_output --partial "Missing target"
+  assert_equal 1 "$status"
+  assert_output --partial "Missing target"
   run hug fcat --browse-root --
-  assert_equal 1 "$status"; assert_output --partial "Missing target"
+  assert_equal 1 "$status"
+  assert_output --partial "Missing target"
   psx_reset
 }
 
@@ -2993,7 +3010,7 @@ psx_install_stub_gum() {
   for cmd in fa fb fborn fcon; do
     psx_setup
     run hug "$cmd" --
-    if [[ "$cmd" == "fborn" ]] || ! command -v gum >/dev/null 2>&1; then
+    if [[ "$cmd" == "fborn" ]] || ! command -v gum > /dev/null 2>&1; then
       assert_failure
       assert_output --partial "File argument required"
     else
@@ -3294,7 +3311,7 @@ psx_install_stub_gum() {
   # literally named '--no-body' was consumed (dropping the scope AND
   # flipping body formatting). The parsers are now separator-aware.
   psx_setup
-  printf 'jsonterm\n' > --no-body 2>/dev/null || { printf 'jsonterm\n' > './--no-body'; }
+  printf 'jsonterm\n' > --no-body 2> /dev/null || { printf 'jsonterm\n' > './--no-body'; }
   git add -- --no-body
   git commit -q -m "commit with jsonterm in --no-body"
   printf 'jsonterm\n' > plain.txt
@@ -3319,9 +3336,9 @@ psx_install_stub_gum() {
   psx_setup
   run hug a new.txt -A
   assert_success
-  refute_output --partial "did not match"   # -A was not a pathspec
+  refute_output --partial "did not match" # -A was not a pathspec
   run git status --porcelain -- new.txt
-  [[ "$output" == A* ]]                      # the NAMED path did stage (roast F-003)
+  [[ "$output" == A* ]] # the NAMED path did stage (roast F-003)
   # git-parity: -A is an option scoped to new.txt — the never-named
   # tracked file must remain UNSTAGED (probed on raw git)
   run git status --porcelain -- docs/note.md
@@ -3409,7 +3426,7 @@ psx_install_stub_gum() {
   # zero non-JSON bytes rule: on failure stdout must carry no envelope at
   # all. Separated streams (run merges them, so probe manually).
   local json_out status=0
-  json_out=$(hug slu --json -- ':(bogus)src/' 2>/dev/null) || status=$?
+  json_out=$(hug slu --json -- ':(bogus)src/' 2> /dev/null) || status=$?
   assert_equal 2 "$status"
   assert_equal "" "$json_out"
   psx_reset
@@ -3579,12 +3596,12 @@ psx_install_stub_gum() {
   # the column tests above consume (plus w-get's dedicated rows). A PR-C
   # command that falls out of every column fails HERE by name.
   local -a enrolled=("${PATHSPEC_W_DESTRUCTIVE_ROWS[@]}"
-                     "${PATHSPEC_W_ALL_ROWS[@]}"
-                     "${PATHSPEC_WIP_ROWS[@]}"
-                     "${PATHSPEC_SHOW_ROWS[@]}"
-                     "${PATHSPEC_LOG_ROWS[@]}"
-                     "${PATHSPEC_TARGETPLUSFILE_ROWS[@]}"
-                     w-get)
+    "${PATHSPEC_W_ALL_ROWS[@]}"
+    "${PATHSPEC_WIP_ROWS[@]}"
+    "${PATHSPEC_SHOW_ROWS[@]}"
+    "${PATHSPEC_LOG_ROWS[@]}"
+    "${PATHSPEC_TARGETPLUSFILE_ROWS[@]}"
+    w-get)
   local -A seen=()
   local c
   for c in "${enrolled[@]}"; do seen["$c"]=1; done
@@ -3683,7 +3700,7 @@ psx_install_stub_gum() {
   [[ -z "$output" ]] # both buckets wiped, no residue
   run git status --porcelain -- docs/note.md
   [[ "$output" == " M"* ]] # out-of-scope unstaged mod survives
-  [[ -e new.txt ]] # out-of-scope untracked survives
+  [[ -e new.txt ]]         # out-of-scope untracked survives
   psx_reset
 
   psx_setup
@@ -3733,7 +3750,7 @@ psx_install_stub_gum() {
   # (exit 1) leaving the WIP branch in place. A dropped '--' would instead
   # error "Branch '-' does not exist"-style or print help.
   psx_setup
-  hug w wip -- "unit" >/dev/null 2>&1
+  hug w wip -- "unit" > /dev/null 2>&1
   local br
   br=$(git branch --list 'WIP/*' --format='%(refname:short)')
   [[ -n "$br" ]]
@@ -3923,9 +3940,9 @@ psx_install_stub_gum() {
   run hug w zap -f -- docs/
   assert_success
   run cat docs/note.md
-  assert_output "note1" # unstaged mod wiped, committed content restored
+  assert_output "note1"    # unstaged mod wiped, committed content restored
   [[ ! -e docs/junk.txt ]] # in-scope untracked purged
-  [[ -e new.txt ]] # out-of-scope untracked survives
+  [[ -e new.txt ]]         # out-of-scope untracked survives
   run git status --porcelain -- src/a.py
   [[ "$output" == "M "* ]] # out-of-scope staged mod survives
   psx_reset
@@ -4074,7 +4091,7 @@ psx_install_stub_gum() {
   # intersects the pathspec — cache/x.pyc is removed, the out-of-scope
   # y.pyc survives.
   psx_setup
-  echo '*.pyc' >.gitignore
+  echo '*.pyc' > .gitignore
   git add .gitignore
   # Path-limited commit: the fixture's staged src/a.py mod must NOT be
   # swept into this commit (the setup_pathspec_fixture LESSON).

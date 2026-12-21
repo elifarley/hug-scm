@@ -19,7 +19,7 @@ teardown() {
   # 1. Create worktree
   run git-wtc feature-1 --force
   assert_success
-  
+
   # Get worktree path by grepping for branch name in brackets
   local feature_wt
   feature_wt=$(git worktree list | grep '\[feature-1\]' | awk '{print $1}')
@@ -229,7 +229,7 @@ teardown() {
   assert_worktree_branch "$feature_wt" "feature-1"
   # Note: Our helper creates staged changes, not unstaged
   run git -C "$feature_wt" diff --cached --quiet
-  assert_failure  # Should have staged changes
+  assert_failure # Should have staged changes
 
   # 5. Can remove hotfix worktree when done
   run git-wtdel -p "$hotfix_wt" --force
@@ -241,7 +241,7 @@ teardown() {
 
   # 7. Feature worktree still has its changes
   run git -C "$feature_wt" diff --cached --quiet
-  assert_failure  # Should still have staged changes
+  assert_failure # Should still have staged changes
 }
 
 @test "worktree integration: branch name sanitization" {

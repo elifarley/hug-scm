@@ -26,7 +26,7 @@ teardown() {
     source 'git-config/lib/hug-output'
     error 'test error message'
   "
-  
+
   # Assert
   assert_failure
   assert_output --partial "Error:"
@@ -43,7 +43,7 @@ teardown() {
     source 'git-config/lib/hug-output'
     error 'test error' 42
   "
-  
+
   # Assert
   assert_equal "$status" 42
 }
@@ -51,7 +51,7 @@ teardown() {
 @test "hug-output: warning displays warning message" {
   # Act
   run warning "test warning"
-  
+
   # Assert
   assert_success
   assert_output --partial "Warning:"
@@ -61,10 +61,10 @@ teardown() {
 @test "hug-output: warning respects HUG_QUIET" {
   # Arrange
   export HUG_QUIET=T
-  
+
   # Act
   run warning "should not appear"
-  
+
   # Assert
   assert_success
   refute_output
@@ -73,7 +73,7 @@ teardown() {
 @test "hug-output: warn is alias for warning" {
   # Act
   run warn "test warning"
-  
+
   # Assert
   assert_success
   assert_output --partial "Warning:"
@@ -83,7 +83,7 @@ teardown() {
 @test "hug-output: info displays info message" {
   # Act
   run info "test info"
-  
+
   # Assert
   assert_success
   assert_output --partial "Info:"
@@ -93,10 +93,10 @@ teardown() {
 @test "hug-output: info respects HUG_QUIET" {
   # Arrange
   export HUG_QUIET=T
-  
+
   # Act
   run info "should not appear"
-  
+
   # Assert
   assert_success
   refute_output
@@ -105,7 +105,7 @@ teardown() {
 @test "hug-output: tip displays tip message" {
   # Act
   run tip "test tip"
-  
+
   # Assert
   assert_success
   assert_output --partial "Tip:"
@@ -115,10 +115,10 @@ teardown() {
 @test "hug-output: tip respects HUG_QUIET" {
   # Arrange
   export HUG_QUIET=T
-  
+
   # Act
   run tip "should not appear"
-  
+
   # Assert
   assert_success
   refute_output
@@ -127,7 +127,7 @@ teardown() {
 @test "hug-output: success displays success message" {
   # Act
   run success "test success"
-  
+
   # Assert
   assert_success
   assert_output --partial "Success:"
@@ -137,10 +137,10 @@ teardown() {
 @test "hug-output: success respects HUG_QUIET" {
   # Arrange
   export HUG_QUIET=T
-  
+
   # Act
   run success "should not appear"
-  
+
   # Assert
   assert_success
   refute_output
@@ -149,7 +149,7 @@ teardown() {
 @test "hug-output: print_nothing_to_do uses default scope" {
   # Act
   run print_nothing_to_do "discard"
-  
+
   # Assert
   assert_success
   assert_output --partial "Nothing to discard"
@@ -159,7 +159,7 @@ teardown() {
 @test "hug-output: print_nothing_to_do accepts custom scope" {
   # Act
   run print_nothing_to_do "zap" "in the repository."
-  
+
   # Assert
   assert_success
   assert_output --partial "Nothing to zap"
@@ -169,7 +169,7 @@ teardown() {
 @test "hug-output: print_dry_run_preview uses default scope" {
   # Act
   run print_dry_run_preview "be discarded"
-  
+
   # Assert
   assert_success
   assert_output --partial "Dry run"
@@ -180,7 +180,7 @@ teardown() {
 @test "hug-output: print_dry_run_preview accepts custom scope" {
   # Act
   run print_dry_run_preview "be removed" "from working directory."
-  
+
   # Assert
   assert_success
   assert_output --partial "Dry run"
@@ -191,7 +191,7 @@ teardown() {
 @test "hug-output: print_action_preview uses default scope" {
   # Act
   run print_action_preview "discard the changes"
-  
+
   # Assert
   assert_success
   assert_output --partial "About to discard the changes"
@@ -201,7 +201,7 @@ teardown() {
 @test "hug-output: print_action_preview accepts custom scope" {
   # Act
   run print_action_preview "remove files" "from staging area."
-  
+
   # Assert
   assert_success
   assert_output --partial "About to remove files"
@@ -213,10 +213,10 @@ teardown() {
   source 'git-config/lib/hug-arrays'
   staged=("file1.txt" "file2.txt")
   unstaged=("file3.txt" "file4.txt")
-  
+
   # Act
   run print_staged_unstaged_paths staged unstaged true true
-  
+
   # Assert
   assert_success
   assert_output --partial "Staged paths:"
@@ -233,10 +233,10 @@ teardown() {
   source 'git-config/lib/hug-arrays'
   staged=("file1.txt")
   unstaged=()
-  
+
   # Act
   run print_staged_unstaged_paths staged unstaged true false
-  
+
   # Assert
   assert_success
   assert_output --partial "unstaged changes in these files would be preserved"
@@ -248,10 +248,10 @@ teardown() {
   source 'git-config/lib/hug-arrays'
   staged=()
   unstaged=()
-  
+
   # Act
   run print_staged_unstaged_paths staged unstaged true true
-  
+
   # Assert
   assert_success
   refute_output --partial "Staged paths:"
@@ -263,10 +263,10 @@ teardown() {
   source 'git-config/lib/hug-arrays'
   untracked=("new1.txt" "new2.txt")
   ignored=(".DS_Store" "node_modules/")
-  
+
   # Act
   run print_untracked_ignored_paths untracked ignored true true
-  
+
   # Assert
   assert_success
   assert_output --partial "Untracked"

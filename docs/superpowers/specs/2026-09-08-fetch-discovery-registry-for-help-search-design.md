@@ -183,19 +183,35 @@ New strict chain:
    `fetch` and the card unreachable — the exact regression this design exists to
    prevent. Behavior change vs today, accepted: for git-core-named names, the
    hug card + "Full flags: git help fetch" line replaces git's man page dump.
-2. **Registry has `$prefix`** → `uv run --directory "$dir/../lib/python"
-   --extra search help_search.py card -- "$prefix"` — **no `exec`** (an `exec`
-   replaces the shell, making the exit-4 fall-through below impossible and
-   killing every non-registry alias's help, e.g. `hug help brr` which today
-   prints alias help + listing, exit 0). Exit-code contract — THIS TABLE IS THE
+2. **Registry has `$prefix`** → `"${run_cmd[@]}" card -- "$prefix"`. Two
+   launchers, because the arms need different things from the interpreter:
+   - `run_cmd` serves every arm that reads instead of ranking — cards and
+     articles (`:`): the sibling `.venv/bin/python` whenever it is executable,
+     otherwise `uv run --directory "$dir/../lib/python" --extra search
+     help_search.py`. These arms never need the search extra, so a venv built
+     without it (the old card path, before cards asked for `--extra search`)
+     must keep serving them — routing them through uv took every card and
+     article down on a machine whose uv could not sync the extra.
+   - `score_cmd` serves the scoring sigils `/keyword`, `@category` and
+     `!intent`: the sibling interpreter only when it is executable AND imports
+     the search extra (`python -c 'import thefuzz'`), otherwise the same
+     `uv run … --extra search`, which also completes an incomplete venv. With
+     no uv and such a venv, the venv still scores, on its fallback matcher,
+     and says so once on stderr. (Trade-off, accepted: with uv present but
+     unable to sync — offline — a scoring search fails with uv's own error
+     instead of silently answering on the weaker matcher.)
+   Cards are **never `exec`'d**: an `exec` replaces the shell, making the
+   exit-4 fall-through below impossible and killing every non-registry
+   alias's help (e.g. `hug help brr`, which today prints alias help +
+   listing, exit 0). Exit-code contract — THIS TABLE IS THE
    SINGLE OWNER of card-mode exit semantics; every other section defers to it:
    - `0` → card printed; exit 0 (the card's Related block replaces the
      prefix listing).
-   - `1` → **uv launcher failure** — `uv run` itself can exit 1 BEFORE
-     help_search.py runs (environment creation/update: offline first run,
-     dependency/build failure). Bash maps this to a LOUD exit: "hug: help
-     card environment failure for '$prefix' (uv rc=1)" and `exit 1` — never
-     fall-through, an environment failure must not masquerade as a miss.
+   - `1` → **launcher failure** — `uv run` (or the interpreter itself) can
+     exit 1 BEFORE help_search.py runs (environment creation/update: offline
+     first run, dependency/build failure). Bash maps this to a LOUD exit:
+     "hug: help card environment failure for '$prefix' (rc=1)" and `exit 1` —
+     never fall-through, an environment failure must not masquerade as a miss.
    - `4` → name not owned by the registry; fall through to ③/④. **Exit 4 is
      reserved EXCLUSIVELY for a registry miss.** Why not 1: uv's own
      environment failures exit 1 (see the row above), so 1 must mean loud,
@@ -227,13 +243,19 @@ New strict chain:
    - `≥2` → loud failure, never fall-through: registry missing/corrupt
      (message + exit 2 — `main()`'s `sys.exit(1)` categories posture is
      deliberately NOT copied into card mode, for the reason above), the
-     catch-all, and — per the user-directed promotion of uv to a REQUIRED
-     dependency — bash's exit 127 for a missing `uv` binary, which prints an
+     catch-all, and — per the user-directed promotion of uv to a required
+     dependency (uv on PATH, or a sibling venv that ships with the checkout;
+     the installer tests only that its interpreter is executable, and a venv
+     without the search extra is reported by `score_cmd` at the first scoring
+     search) — bash's exit 127 for a missing `uv` binary, which prints an
      actionable "uv is required for hug help; install.sh provisions it"
-     message. There is deliberately NO fall-through on 127: on a properly
-     provisioned install the path cannot trigger, and on a broken one, loud
-     beats silent. (Bounded misclassification: argparse's unknown-mode exit 2
-     also lands here, with its own invalid-choice message.)
+     message — but only when uv was the selected launcher; a direct
+     interpreter returning 127 is an ordinary loud card failure with the
+     generic message. There is deliberately NO fall-through on 127: on a
+     properly provisioned install the path cannot trigger, and on a broken
+     one, loud beats silent. (Bounded misclassification: argparse's
+     unknown-mode exit 2 also lands here, with its own invalid-choice
+     message.)
 3. Alias exists → `git $prefix -h` (unchanged fallback).
 4. Prefix listing (unchanged).
 

@@ -4,10 +4,14 @@ HUG_HOME="$CMD_BASE"
 set -euo pipefail  # Exit on error, undefined vars, pipe failures
 
 # uv is a REQUIRED dependency (help discovery sigils + exact-name help cards
-# run through `uv run`). Validate loudly; this installer never silently
-# installs toolchains.
-if [[ "${HUG_SKIP_UV_CHECK:-}" != "1" ]] && ! command -v uv > /dev/null 2>&1; then
-  echo "ERROR: uv is required by Hug SCM but was not found on PATH." >&2
+# run through `uv run`) — unless the checkout already ships the sibling venv
+# that git-hughelp prefers: an image can build it at image time, and the
+# dispatcher then never invokes uv. Validate loudly; this installer never
+# silently installs toolchains.
+sibling_venv_python="$HUG_HOME/git-config/lib/python/.venv/bin/python"
+if [[ "${HUG_SKIP_UV_CHECK:-}" != "1" ]] && ! command -v uv > /dev/null 2>&1 && [[ ! -x "$sibling_venv_python" ]]; then
+  echo "ERROR: uv is required by Hug SCM but was not found on PATH," >&2
+  echo "       and this checkout ships no virtual environment at $sibling_venv_python." >&2
   echo "Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
   echo "Then re-run this installer. (HUG_SKIP_UV_CHECK=1 bypasses for hg-only installs.)" >&2
   exit 1

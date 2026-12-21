@@ -94,7 +94,7 @@ setup() {
   assert_success
   # Check that both files were unstaged (no staged files should be shown)
   run hug sl
-  assert_output --partial "📦 Staged: -"  # Should show no staged files
+  assert_output --partial "📦 Staged: -" # Should show no staged files
 }
 
 @test "hug ccp: supports --husk flag" {
@@ -177,7 +177,7 @@ setup() {
   cd "$repo"
   echo old > old.txt
   hug a -- old.txt
-  hug c -m "add old" >/dev/null 2>&1
+  hug c -m "add old" > /dev/null 2>&1
   git mv old.txt new.txt
 
   # Rename detection collapses 'git mv old new' into one R-status change, so
