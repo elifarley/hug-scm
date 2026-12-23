@@ -21,6 +21,7 @@ USAGE:
 
 OPTIONS:
   -m <"message">  Amend replacing the commit message
+  -F <file>       Read the replacement message from a file (use - for stdin)
   -C <commit>     Reuse commit message from specified commit
   -c <commit>     Open editor with commit message from specified commit
   --no-edit       Amend keeping the same commit message
@@ -30,6 +31,8 @@ OPTIONS:
 DESCRIPTION:
   Modifies the most recent commit by incorporating staged changes. Only staged
   changes are added to the amended commit; unstaged changes remain untouched.
+  For a message-only edit, use hug cmod -F <file> --only without paths.
+  After HEAD changes, stderr shows the stored message's line count and subject.
 
   This is useful for:
     - Adding forgotten files to the last commit
@@ -131,7 +134,7 @@ if [[ "${_amend_content_null:-false}" == "true" ]]; then
   if [[ "${HUG_FORCE:-}" == "true" ]]; then
     info "Amending last commit (--force: no content change — only the hash will be rewritten)..."
   elif ((_msg_rc == 1)); then
-    info "Amending last commit (message change only — no staged changes)..."
+    info "Amending last commit (message change only — no staged changes included)..."
   elif ((_msg_rc == 2)); then
     info "Amending last commit (no content change; the editor decides the message)..."
   else
@@ -147,8 +150,8 @@ else
   fi
 fi
 if [[ ${#_pathspec_pathspecs[@]} -gt 0 ]]; then
-  git commit --amend "$@" -- "${_pathspec_pathspecs[@]}" &&
+  commit_with_readback --amend "$@" -- "${_pathspec_pathspecs[@]}" &&
     suggest_next_push_command --amend
 else
-  git commit --amend "$@" && suggest_next_push_command --amend
+  commit_with_readback --amend "$@" && suggest_next_push_command --amend
 fi
