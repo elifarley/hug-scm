@@ -481,8 +481,33 @@ print_commit_list_header() {
 }
 
 ################################################################################
-# Post-Commit Push Suggestion Functions
+# Commit and post-commit feedback
 ################################################################################
+
+# Keep the editor and stdin attached. Read the stored message after hooks and
+# cleanup. Git's status-only modes also exit zero, so require HEAD to move.
+commit_with_readback() {
+    local before summary
+    before=$(git rev-parse --verify -q HEAD) || before=""
+    git commit "$@" || return $?
+    [[ -z "${HUG_QUIET:-}" ]] || return 0
+
+    # format: adds no final newline of its own. Count the raw body (%B),
+    # including blank lines, separately from Git's one-line subject (%s).
+    # A reporting failure must never prompt a retry of a successful commit.
+    summary=$(git log -1 --no-show-signature --format=format:%H%n%s%n%B HEAD -- |
+        LC_ALL=C awk -v before="$before" '
+            NR == 1 { changed = ($0 != before) }
+            NR == 2 { subject = $0; gsub(/[[:cntrl:]]/, " ", subject) }
+            END {
+                if (changed && NR >= 2)
+                    printf "Stored message (%d line%s): %s", NR-2, NR == 3 ? "" : "s", subject
+            }
+        ') || return 0
+    if [[ -n "$summary" ]]; then
+        info "$summary" || return 0
+    fi
+}
 
 # Suggests the appropriate push command after a successful commit
 # Usage: suggest_next_push_command
@@ -773,7 +798,6 @@ guard_content_null_amend() {
                 check_mode=tracked
                 [[ "$arg" == -i || "$arg" == --include ]] && include_mode=true
                 ;;
-            --only) check_mode=paths ;;
             # paths arrive from a file (or stdin via '-') — not statically
             # decidable. Never claim "nothing to amend" about content we did
             # not inspect: fail open and let git amend or complain itself.
@@ -794,6 +818,9 @@ guard_content_null_amend() {
         tok="${flag_args[i]}"
         case "$tok" in
             --) break ;;
+            # Only recognize this in the value-skipping pass: -m --only
+            # sets a literal subject. Explicit paths below override this mode.
+            -o|--only) check_mode=message; ((i += 1)); continue ;;
             -m|-C|-c|-F|-i|-t|-u|--include|--untracked-files|--template|--message|--file|--reuse-message|--reedit-message|--fixup|--squash|--trailer|--author|--date|--cleanup|--pathspec-from-file)
                 ((i += 2)); continue ;;
             --*=*) ((i += 1)); continue ;;
@@ -832,12 +859,10 @@ guard_content_null_amend() {
     # --- the honest diff check ---
     local rc=0
     case "$check_mode" in
-        paths)
-            if ((${#paths[@]})); then
-                rc=0; git diff --quiet HEAD -- "${paths[@]}" || rc=$?
-            else
-                rc=0; git diff --quiet HEAD || rc=$?
-            fi ;;
+        # --amend --only without paths reuses HEAD's tree even if the index
+        # contains other work. A whole-tree diff would report the wrong scope.
+        message) rc=0 ;;
+        paths)   git diff --quiet HEAD -- "${paths[@]}" || rc=$? ;;
         tracked) rc=0; git diff --quiet HEAD || rc=$? ;;
         staged)  rc=0; git diff --quiet --cached || rc=$? ;;
     esac
@@ -880,13 +905,18 @@ guard_content_null_amend() {
     # must not claim "no staged changes" about a tracked check (probe:
     # mislabeled for `cmod --no-edit -a` and `cmod --no-edit -- <paths>`).
     case "$check_mode" in
+        message) scope_label="paths selected" ;;
         paths)   scope_label="changes for the named paths" ;;
         tracked) scope_label="tracked changes" ;;
         *)       scope_label="staged changes" ;;
     esac
     untracked_count=$(get_untracked_files | wc -l)
     msg="Nothing to amend — no $scope_label and no message change; the amend would only rewrite HEAD's hash (same tree, same message)."
-    msg+=$'\n'"Stage changes first ('hug a <files>') or change the message ('hug $cmd_name -m \"msg\"')."
+    if [[ "$check_mode" == message ]]; then
+        msg+=$'\n'"Change the message or omit --only to include staged changes."
+    else
+        msg+=$'\n'"Stage changes first ('hug a <files>') or change the message ('hug $cmd_name -m \"msg\"')."
+    fi
     msg+=$'\n'"To re-hash/re-date HEAD anyway, re-run with -f/--force."
     if ((untracked_count > 0)); then
         msg+=$'\n'$'\n'"Note: $untracked_count untracked file(s) exist; $cmd_name never includes untracked files — stage them first with 'hug a <file>…' (bare 'hug a' only stages tracked changes) or 'hug aa'."

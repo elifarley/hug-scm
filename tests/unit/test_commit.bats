@@ -92,7 +92,57 @@ teardown() {
   run hug c -m "Quiet commit" --quiet
   assert_success
   refute_output --partial "Committing staged file(s)"
+  refute_output --partial "Stored message"
 }
+
+@test "hug c: readback reflects the stored message after commit-msg edits, on stderr only" {
+  bats_require_minimum_version 1.5.0
+  cat > .git/hooks/commit-msg << 'HOOK'
+#!/bin/sh
+printf 'Stored subject\n\nFirst line\nSecond line\n' > "$1"
+HOOK
+  chmod +x .git/hooks/commit-msg
+  run --separate-stderr -- hug c -m "Draft"
+  assert_success
+  refute_output --partial "Stored message"
+  [[ "$stderr" == *"Stored message (4 lines): Stored subject"* ]]
+  [[ "$stderr" != *"First line"* ]]
+}
+
+@test "hug cmod: file readback shows the new subject and leaves unrelated changes staged with --only" {
+  local tree
+  tree=$(git rev-parse 'HEAD^{tree}')
+  printf '%s\n' "Owner's amended subject" > "draft message"
+  run hug cmod -F "draft message" --only
+  assert_success
+  assert_output --partial "message change only"
+  refute_output --partial "with staged changes"
+  assert_output --partial "Stored message (1 line): Owner's amended subject"
+  assert_equal "$(git rev-parse 'HEAD^{tree}')" "$tree"
+  assert_equal "$(git diff --cached --name-only)" "staged.txt"
+}
+
+@test "hug cmod: --only without paths excludes the index from the empty amend check" {
+  run hug cmod --only --no-edit
+  assert_failure 3
+  assert_output --partial "no paths selected"
+  assert_equal "$(git diff --cached --name-only)" "staged.txt"
+}
+
+@test "hug cmod: --only as a message value does not change amend scope" {
+  run hug cmod -m --only
+  assert_success
+  assert_output --partial "with staged changes"
+  assert_output --partial "Stored message (1 line): --only"
+  assert_equal "$(git diff --cached --name-only)" ""
+}
+
+@test "hug c: status-only output has no readback of the previous commit" {
+  run hug c --short
+  assert_success
+  refute_output --partial "Stored message"
+}
+
 @test "hug c: propagates git commit errors" {
   # Attempt commit without message and fake editor failure
   # Save and unset fallback environment variables to ensure consistent behavior
@@ -253,6 +303,7 @@ HOOK
   run hug c -m "Commit rejected by hook"
   assert_failure
   assert_output --partial "rejecting commit from hook"
+  refute_output --partial "Stored message"
 
   popd > /dev/null
   rm -rf "$repo"

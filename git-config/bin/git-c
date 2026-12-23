@@ -21,7 +21,7 @@ USAGE:
 
 OPTIONS:
   -m <"message">  Commit with single-line message
-  -F -  Commit with message from stdin
+  -F <file>       Read the message from a file (use - for stdin)
   -C <commit>, --reuse-message=<commit>  Reuse commit message from specified commit
   -c <commit>, --reedit-message=<commit>  Reuse and edit commit message from specified commit
   -h, --help     Show this help message and exit.
@@ -46,7 +46,8 @@ EXAMPLES:
   hug c -C HEAD~1         # Reuse message from previous commit
   hug c -c main~2         # Reuse and edit message from main branch
 
-Note: For multi-line messages from LLMs, use `hug c -F - <<'EOF'` (heredoc).
+For multiline messages, save the draft separately and use hug c -F <file>.
+After HEAD changes, stderr shows the stored message's line count and subject.
 
 SEE ALSO:
   hug ca : For committing all changes to ALL tracked files (staged and unstaged)
@@ -120,4 +121,4 @@ fi
 # Run git commit directly without capturing output to allow interactive editor
 _suggest_args=()
 $_c_amend && _suggest_args+=(--amend)
-git commit "$@" && suggest_next_push_command "${_suggest_args[@]}"
+commit_with_readback "$@" && suggest_next_push_command "${_suggest_args[@]}"
