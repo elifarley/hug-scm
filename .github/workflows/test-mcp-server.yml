@@ -96,7 +96,7 @@ jobs:
 
   test-mcp-integration:
     name: Integration Test with Hug SCM
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     needs: test-mcp
     
     steps:
@@ -136,7 +136,7 @@ jobs:
 
   quality-gate:
     name: Quality Gate
-    runs-on: ubuntu-latest
+    runs-on: avrea-ubuntu-latest-2-vcpu
     needs: [test-mcp, test-mcp-integration]
     
     steps:
